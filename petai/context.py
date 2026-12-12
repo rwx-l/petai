@@ -128,7 +128,7 @@ class ContextResolver:
             "supplied_artifact_ids": supplied_artifact_ids,
             "available_secrets": self.secrets.context_entries(),
             "params": task["params"],
-            "remaining_budget": _remaining(task),
+            "task_usage": task["usage"],
             **(extra or {}),
         }
 
@@ -176,8 +176,3 @@ def _take_lines(lines: list[str], budget: int) -> tuple[list[str], int]:
 
 def _number_lines(text: str) -> str:
     return "\n".join(f"{i:5d}| {line}" for i, line in enumerate(text.splitlines(), 1))
-
-
-def _remaining(task: dict[str, Any]) -> dict[str, int]:
-    b, u = task["budget"], task["usage"]
-    return {"invocations": b["max_invocations"] - u["invocations"], "executions": b["max_executions"] - u["executions"]}

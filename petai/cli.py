@@ -175,9 +175,7 @@ def cmd_task(args):
                 target_id=args.target,
                 priority=args.priority,
                 dependencies=args.depends or [],
-                budget=Budget(
-                    max_invocations=args.max_invocations, max_executions=args.max_executions, deadline_s=args.deadline
-                ),
+                budget=Budget(deadline_s=args.deadline),
                 params=params,
                 idempotency_key=args.key,
             )
@@ -345,8 +343,6 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("--target")
     k.add_argument("--priority", type=int, default=50)
     k.add_argument("--depends", nargs="*")
-    k.add_argument("--max-invocations", type=int, default=5)
-    k.add_argument("--max-executions", type=int, default=10)
     k.add_argument("--deadline", type=float, help="seconds")
     k.add_argument("--params", help="JSON")
     k.add_argument("--skills", help="comma-separated skill names; osai-core is added automatically when available")

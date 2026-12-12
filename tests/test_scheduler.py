@@ -4,7 +4,8 @@ import time
 import pytest
 from conftest import make_case, run, scope
 
-from petai.models import Budget, ProviderError, TaskSpec, TaskState
+from petai.handlers import Done
+from petai.models import Budget, ExecJob, ProviderError, ReasonJob, TaskSpec, TaskState
 from petai.run_lock import SchedulerLocked, workspace_lock
 
 
@@ -216,3 +217,33 @@ def test_active_targets_admission(tmp_path):
         tgts[3] in json.loads(r["data"])["held_targets"]
         for r in rt.db.all("SELECT data FROM events WHERE kind='scheduler.decision'")
     )
+
+
+@pytest.mark.parametrize("legacy_budget", [False, True])
+def test_count_limits_no_longer_terminate_tasks(tmp_path, monkeypatch, registry, legacy_budget):
+    async def repeated_work(ctx):
+        cycles = ctx.checkpoint.get("cycles", 0)
+        if ctx.last and ctx.last["kind"] == "exec":
+            cycles += 1
+            ctx.checkpoint["cycles"] = cycles
+        if cycles == 11:
+            return Done({"cycles": cycles})
+        if ctx.last and ctx.last["kind"] == "reason":
+            return ExecJob(argv=["true"], purpose="local no-op test")
+        return ReasonJob(instruction="return ok")
+
+    monkeypatch.setitem(registry, "test.repeated_work", repeated_work)
+    rt, fake = make_case(tmp_path, responder=lambda _: "ok")
+    eid = rt.create_engagement("e", scope())
+    tid = rt.tasks.create(eid, TaskSpec(type="test.repeated_work", objective="local test"))
+    assert "max_invocations" not in rt.tasks.get(tid)["budget"]
+    assert "max_executions" not in rt.tasks.get(tid)["budget"]
+    if legacy_budget:
+        # Historical persisted count limits must not constrain upgraded workspaces.
+        rt.tasks.update(tid, budget={"max_invocations": 5, "max_executions": 10, "max_retries": 2})
+    run(rt, max_seconds=60)
+    task = rt.tasks.get(tid)
+    assert task["state"] == "completed"
+    assert task["result"] == {"cycles": 11}
+    assert task["usage"]["invocations"] == len(fake.calls) == 11
+    assert task["usage"]["executions"] == 11

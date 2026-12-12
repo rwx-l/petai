@@ -14,7 +14,7 @@ Resource-constrained, event-driven task orchestration for **authorised** securit
 | Engagements | `petai/engagements.py` | Scope and targets |
 | Task registry | `petai/tasks.py` | Persistent DAG, materialised ancestry paths, state machine, idempotency keys |
 | Scheduler | `petai/scheduler.py` | DAG readiness → smooth weighted round robin across targets → priority + aging → admission. Run lock, leases, cancellation, deadlines, journalled decisions |
-| Job coordinator | `petai/jobs.py` | Dispatch to runners and apply outcomes through the task state machine, including retries and budgets |
+| Job coordinator | `petai/jobs.py` | Dispatch to runners and apply outcomes through the task state machine, including retries and deadlines |
 | Reasoning runner | `petai/reasoning.py` | Use the admitted route, assemble prompts, invoke providers and record context, responses and provenance |
 | Recovery | `petai/recovery.py` | Reconcile abandoned tasks under the scheduler lock |
 | Resource governor | `petai/governor.py` | Run-local global / per-provider / per-target slots and individually tracked grants |
@@ -27,7 +27,7 @@ Resource-constrained, event-driven task orchestration for **authorised** securit
 | Context engine | `petai/context.py` | Per-invocation bundle (ancestry, live observations, full numbered output and evidence), persisted as an artifact |
 | Providers | `petai/providers/` | Claude through the Claude Agent SDK (native Claude Code login, built-in tools disabled), OpenAI-compatible chat completions, fake for tests |
 
-**Handlers** (`petai/handlers/`) are cheap step functions. They receive task-local data and capabilities for reading artifacts, recording observations, submitting children, and writing reports. They return the next job they need (`ReasonJob`, `ExecJob`, `Wait`, `Done`, `Fail`), and the scheduler admits it against the governor. No slot is held while a task waits: this is cooperative multitasking at task level. Models propose actions as structured output; the executor rechecks the current scope, task status and budget before starting a process. Any installed program may run; the scope limits only the hosts a command names (its target and any host in its arguments).
+**Handlers** (`petai/handlers/`) are cheap step functions. They receive task-local data and capabilities for reading artifacts, recording observations, submitting children, and writing reports. They return the next job they need (`ReasonJob`, `ExecJob`, `Wait`, `Done`, `Fail`), and the scheduler admits it against the governor. No slot is held while a task waits: this is cooperative multitasking at task level. Models propose actions as structured output; the executor rechecks the current scope, task status, deadline and admitted action before starting a process. Any installed program may run; the scope limits only the hosts a command names (its target and any host in its arguments).
 
 `Workspace` has only `home`, `config`, and `db`. The former `Runtime` API and `StepContext.rt` have been removed. Components receive explicit dependencies; no component looks up services through the workspace. These Python boundaries prevent accidental access, but do not sandbox hostile handlers or subprocesses.
 
@@ -139,6 +139,10 @@ The configured provider is always enabled. PETAI imposes no per-invocation timeo
 
 PETAI bounds stdout/stderr excerpts with artifact references, but complete command output is still collected in memory before artifact storage. There is no whole-prompt token budget or target-observation count cap, and Claude SDK calls have no PETAI turn cap. The SDK and model's own limits still apply. Legacy `context_token_budget` and `max_output_bytes` settings are ignored and can be removed.
 
+Invocation and execution counters are observability metrics, not termination conditions. Legacy stored count limits are ignored. Use an explicit `--deadline` where a time bound is needed. Cancellation, authorization, command timeouts, concurrency limits and retry limits remain in force.
+
+Historical `exhausted` tasks remain terminal, as do their blocked dependents. Upgrading does not automatically resume or replay them: older runtimes could discard the next job at exhaustion, so reconcile the task journal and evidence before submitting replacement work. The CLI no longer accepts `--max-invocations` or `--max-executions`; update automation to use explicit deadlines where a bound is needed.
+
 `slots` limits simultaneous calls. Ordinary provider failures use the task's retry budget. Rate-limit responses, exhausted quotas, and authentication errors pause the provider. Legacy `circuit_breaker_failures` and `circuit_breaker_cooldown_s` settings are ignored and can be removed.
 
 Model and effort are included in the invocation context artifacts and the events shown by `petai explain`. Metrics group invocations by model. `petai init` writes these defaults for new workspaces and migrates existing databases, preserving tasks, invocation records, evidence, and the event journal. Normal opens reject incompatible schemas without migrating them. For an older configuration, remove `provider_order`, `[task_providers]`, and other provider sections, and replace the `models` map with `model = "claude-opus-4-6"` under `[providers.claude]`.
@@ -205,7 +209,7 @@ Strict blockers:
 5. **Provider compatibility is unproven.** Only a local mock server has been exercised. Endpoint-specific JSON-schema support, refusal behavior, content formats, and model quality may differ. A malformed answer or content-level refusal does not trigger the fallback provider.
 6. **Evidence and scoring remain manual.** There is no automatic proof-file verification, screenshot capture, score total, portal flag submission, or guarantee that a model records the required fields.
 7. **The generated report is not a submission package.** `report.osai` creates Markdown, not the required PDF and password-free `.7z`. Reproduction steps, screenshots, and final packaging still require human work.
-8. **Defaults can stop an engagement early.** Recon defaults to the top 100 ports, task invocation/execution budgets are small, and there is no engagement-wide 24-hour deadline or cost ceiling.
+8. **Resource consumption requires operator oversight.** Recon defaults to the top 100 ports. There are no task invocation/execution count caps or engagement-wide deadline or cost ceiling; set appropriate task deadlines and monitor usage.
 9. **Segmented-network support is not automatic.** New target onboarding, pivots, and proxy management remain operator responsibilities. Child tasks inherit their parent's target.
 10. **Duplicate detection is syntactic.** Only an identical successful argv is blocked; equivalent commands can still repeat work.
 
