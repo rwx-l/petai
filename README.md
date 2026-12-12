@@ -237,6 +237,14 @@ uv run --locked ruff check .           # enforce lint rules, including E501
 uv run --locked ruff format --check .  # verify formatting without changing files
 ```
 
+## Roadmap
+
+5. **Domain capabilities**
+   - Implement the OSAI skill set and shared cross-target state
+   - Add AD and pivot models
+   - Add provider alternatives and fallback routing
+   - Fix the fake provider and add CI/live integration tests
+
 ## Notes
 
 - The concurrency limits in `petai.toml` are starting hypotheses. Subscription allowance is the real constraint: running more sessions concurrently gives no more capacity.
