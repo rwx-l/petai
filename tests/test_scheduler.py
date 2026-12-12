@@ -4,7 +4,8 @@ import time
 import pytest
 from conftest import make_case, run, scope
 
-from petai.models import Budget, ProviderError, TaskSpec, TaskState
+from petai.handlers import Done
+from petai.models import Budget, ExecJob, ProviderError, ReasonJob, TaskSpec, TaskState
 from petai.run_lock import SchedulerLocked, workspace_lock
 
 
@@ -216,3 +217,49 @@ def test_active_targets_admission(tmp_path):
         tgts[3] in json.loads(r["data"])["held_targets"]
         for r in rt.db.all("SELECT data FROM events WHERE kind='scheduler.decision'")
     )
+
+
+def test_count_limits_no_longer_terminate_tasks(tmp_path, monkeypatch, registry):
+    async def repeated_work(ctx):
+        cycles = ctx.checkpoint.get("cycles", 0)
+        if ctx.last and ctx.last["kind"] == "exec":
+            cycles += 1
+            ctx.checkpoint["cycles"] = cycles
+        if cycles == 11:
+            return Done({"cycles": cycles})
+        if ctx.last and ctx.last["kind"] == "reason":
+            return ExecJob(argv=["true"], purpose="local no-op test")
+        return ReasonJob(instruction="return ok")
+
+    monkeypatch.setitem(registry, "test.repeated_work", repeated_work)
+    rt, fake = make_case(tmp_path, responder=lambda _: "ok")
+    eid = rt.create_engagement("e", scope())
+    tid = rt.tasks.create(eid, TaskSpec(type="test.repeated_work", objective="local test"))
+    # Old persisted budget keys must not constrain an upgraded workspace.
+    rt.tasks.update(tid, budget={"max_invocations": 5, "max_executions": 10, "max_retries": 2})
+    run(rt)
+    task = rt.tasks.get(tid)
+    assert task["state"] == "completed"
+    assert task["usage"]["invocations"] == len(fake.calls) == 11
+    assert task["usage"]["executions"] == 11
+
+
+def test_resume_legacy_exhausted_and_dependency_chain(tmp_path):
+    rt, _ = make_case(tmp_path)
+    eid = rt.create_engagement("e", scope())
+    root = rt.tasks.create(eid, TaskSpec(type="test.noop", objective="old task"))
+    dependent = rt.tasks.create(eid, TaskSpec(type="test.noop", objective="dependent", dependencies=[root]))
+    leaf = rt.tasks.create(eid, TaskSpec(type="test.noop", objective="leaf", dependencies=[dependent]))
+    unrelated = rt.tasks.create(eid, TaskSpec(type="test.fail", objective="unrelated"))
+    other = rt.tasks.create(
+        eid, TaskSpec(type="test.noop", objective="unrelated failure", dependencies=[root, unrelated])
+    )
+    rt.tasks.update(root, state=TaskState.EXHAUSTED, checkpoint={"saved": True})
+    run(rt)
+    assert rt.tasks.get(dependent)["state"] == rt.tasks.get(leaf)["state"] == "blocked"
+    with workspace_lock(rt.home):
+        assert rt.tasks.resume_exhausted(root) == [root, dependent, leaf]
+    assert rt.tasks.get(root)["checkpoint"] == {"saved": True}
+    run(rt)
+    assert all(rt.tasks.get(t)["state"] == "completed" for t in [root, dependent, leaf])
+    assert rt.tasks.get(other)["state"] == "blocked"

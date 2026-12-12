@@ -193,6 +193,56 @@ class TaskRegistry:
                 engagement_id=task.engagement_id,
             )
 
+    def resume_exhausted(self, task_id: str) -> list[str]:
+        """Explicitly requeue a legacy exhausted task and eligible blocked dependents.
+
+        Caller must hold the workspace run lock. Never replay a queued executable;
+        the handler must reconsider its checkpoint under current authorization.
+        """
+        with self.db:
+            task = self._task(task_id)
+            now = time.time()
+            if task.state != TaskState.EXHAUSTED:
+                message = f"{task_id}: only legacy exhausted tasks can be resumed"
+                raise InvalidTransition(message)
+            if not _can_resume(task.to_dict(), now):
+                message = f"{task_id}: cancelled, expired, or not at a handler checkpoint"
+                raise InvalidTransition(message)
+            records = {t["id"]: t for t in self.list(engagement_id=task.engagement_id)}
+            # Validate the existing target and evidence against the current engagement.
+            self._validate_submission(
+                task.engagement_id,
+                TaskSpec.model_validate(records[task_id]),
+                task.parent_id,
+            )
+            resumed = [task_id]
+            self.transition(
+                task_id, TaskState.PENDING, reason="operator resumed legacy exhausted task",
+                ready_since=None, error=None,
+            )
+            records[task_id]["state"] = TaskState.PENDING
+            # Reopen only dependency-blocked descendants of a resumed task, and
+            # leave unrelated terminal failures and expired/cancelled tasks alone.
+            failed = TERMINAL - {TaskState.COMPLETED}
+            while True:
+                eligible = [
+                    t for t in records.values()
+                    if t["state"] == TaskState.BLOCKED
+                    and _can_resume(t, now)
+                    and any(dep in resumed for dep in t["dependencies"])
+                    and all(records[dep]["state"] not in failed for dep in t["dependencies"])
+                ]
+                if not eligible:
+                    break
+                for t in eligible:
+                    self.transition(
+                        t["id"], TaskState.PENDING, reason="dependency resumed",
+                        ready_since=None, error=None,
+                    )
+                    t["state"] = TaskState.PENDING
+                    resumed.append(t["id"])
+            return resumed
+
     def update(self, task_id: str, **fields: Any) -> None:
         with self.db:
             _assign(self._task(task_id), {**fields, "updated_at": time.time()})
@@ -231,6 +281,14 @@ class TaskRegistry:
         if task is None:
             raise KeyError(task_id)
         return task
+
+
+def _can_resume(task: dict[str, Any], now: float) -> bool:
+    return (
+        not task["cancel_requested"]
+        and (task["deadline_at"] is None or task["deadline_at"] > now)
+        and task["pending_job"] == {"kind": "step"}
+    )
 
 
 def _assign(task: Task, values: dict[str, Any]) -> None:

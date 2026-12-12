@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 from ..artifacts import EvidenceError
-from ..models import Budget, ExecJob, ReasonJob, TaskSpec
+from ..models import ExecJob, ReasonJob, TaskSpec
 from .base import Done, Fail, StepContext, Wait, handler
 
 # ---------------------------------------------------------------------------
@@ -63,7 +63,6 @@ async def port_scan(ctx: StepContext):
                                 " Establish what it is and whether it warrants deeper testing."
                             ),
                             priority=ctx.task["priority"] - 5,
-                            budget=Budget(max_invocations=4, max_executions=3),
                             params={
                                 "port": svc["port"],
                                 "protocol": svc["protocol"],
@@ -285,7 +284,6 @@ async def investigate(ctx: StepContext):
                             type="agent.investigate",
                             objective=obj[:500],
                             priority=ctx.task["priority"] - 5,
-                            budget=Budget(max_invocations=3, max_executions=3),
                             params={
                                 "max_depth": ctx.params.get("max_depth", 2),
                                 "skills": ctx.params.get("skills", []),

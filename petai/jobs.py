@@ -125,19 +125,14 @@ class JobDispatcher:
                     usage=usage,
                 )
         elif isinstance(outcome, ReasonJob):
-            if usage["invocations"] >= t["budget"]["max_invocations"]:
-                tasks.transition(
-                    tid, TaskState.EXHAUSTED, reason="invocation budget exhausted", checkpoint=cp, usage=usage
-                )
-            else:
-                tasks.transition(
-                    tid,
-                    TaskState.READY,
-                    reason="needs reasoning",
-                    checkpoint=cp,
-                    usage=usage,
-                    pending_job=outcome.model_dump(),
-                )
+            tasks.transition(
+                tid,
+                TaskState.READY,
+                reason="needs reasoning",
+                checkpoint=cp,
+                usage=usage,
+                pending_job=outcome.model_dump(),
+            )
         elif isinstance(outcome, ExecJob):
             self._apply_exec(t, cp, outcome, usage)
         else:
@@ -146,9 +141,6 @@ class JobDispatcher:
 
     def _apply_exec(self, t: dict[str, Any], cp: dict, job: ExecJob, usage: dict) -> None:
         tid, tasks = t["id"], self.tasks
-        if usage["executions"] >= t["budget"]["max_executions"]:
-            tasks.transition(tid, TaskState.EXHAUSTED, reason="execution budget exhausted", checkpoint=cp, usage=usage)
-            return
         decision = self.authorization.check(t, job)
         if not decision.allowed:
             ex_id = self.executor.record_denied(
@@ -242,7 +234,7 @@ class JobDispatcher:
         if problem:
             # Bounded correction: ask again with the validation error, charged to retries.
             usage["retries"] += 1
-            if usage["retries"] > t["budget"]["max_retries"] or usage["invocations"] >= t["budget"]["max_invocations"]:
+            if usage["retries"] > t["budget"]["max_retries"]:
                 self.tasks.transition(
                     task_id,
                     TaskState.FAILED,

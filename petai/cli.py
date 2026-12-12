@@ -25,8 +25,8 @@ from .knowledge import KnowledgeBase
 from .models import Budget, TaskSpec
 from .observe import explain, export_obsidian, metrics
 from .provider_state import ProviderStateStore
-from .run_lock import SchedulerLocked, WorkspaceMoved
-from .tasks import TaskRegistry
+from .run_lock import SchedulerLocked, WorkspaceMoved, workspace_lock
+from .tasks import InvalidTransition, TaskRegistry
 from .workspace import (
     NestedWorkspace,
     NotAWorkspace,
@@ -158,6 +158,18 @@ def cmd_target(args):
 
 
 def cmd_task(args):
+    if args.action == "resume":
+        if not args.id:
+            message = "task resume requires a task ID"
+            raise UsageError(message)
+        home = _home(args)
+        with workspace_lock(home), open_workspace(home) as ws:
+            try:
+                resumed = TaskRegistry(ws.db).resume_exhausted(args.id)
+            except (InvalidTransition, KeyError) as exc:
+                raise UsageError(str(exc)) from exc
+            _print_json({"resumed": resumed})
+        return
     with open_workspace(_home(args), read_only=args.action not in {"add", "cancel"}) as ws:
         tasks = TaskRegistry(ws.db)
         eid = _engagement(ws.db)
@@ -175,9 +187,7 @@ def cmd_task(args):
                 target_id=args.target,
                 priority=args.priority,
                 dependencies=args.depends or [],
-                budget=Budget(
-                    max_invocations=args.max_invocations, max_executions=args.max_executions, deadline_s=args.deadline
-                ),
+                budget=Budget(deadline_s=args.deadline),
                 params=params,
                 idempotency_key=args.key,
             )
@@ -338,15 +348,13 @@ def build_parser() -> argparse.ArgumentParser:
     t.set_defaults(fn=cmd_target)
 
     k = sub.add_parser("task")
-    k.add_argument("action", choices=["add", "list", "show", "cancel"])
+    k.add_argument("action", choices=["add", "list", "show", "cancel", "resume"])
     k.add_argument("id", nargs="?")
     k.add_argument("--type", default="agent.investigate")
     k.add_argument("--objective")
     k.add_argument("--target")
     k.add_argument("--priority", type=int, default=50)
     k.add_argument("--depends", nargs="*")
-    k.add_argument("--max-invocations", type=int, default=5)
-    k.add_argument("--max-executions", type=int, default=10)
     k.add_argument("--deadline", type=float, help="seconds")
     k.add_argument("--params", help="JSON")
     k.add_argument("--skills", help="comma-separated skill names; osai-core is added automatically when available")

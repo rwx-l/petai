@@ -22,7 +22,7 @@ def prepare_execution(case, job=None):
     return eid, tid, job, authorization, Executor(case.db, case.artifacts, authorization)
 
 
-@pytest.mark.parametrize("change", ["scope", "cancel", "deadline", "action", "budget"])
+@pytest.mark.parametrize("change", ["scope", "cancel", "deadline", "action"])
 def test_executor_revalidates_current_authority_before_spawning(tmp_path, monkeypatch, change):
     case, _ = make_case(tmp_path)
     eid, tid, job, authorization, executor = prepare_execution(case)
@@ -35,10 +35,6 @@ def test_executor_revalidates_current_authority_before_spawning(tmp_path, monkey
         case.tasks.update(tid, deadline_at=time.time() - 1)
     elif change == "action":
         case.tasks.update(tid, pending_job=ExecJob(argv=["echo", "different"], purpose="test").model_dump())
-    else:
-        usage = case.tasks.get(tid)["usage"]
-        usage["executions"] = 100
-        case.tasks.update(tid, usage=usage)
 
     async def forbidden(*_args, **_kw):
         pytest.fail("stale authorization reached subprocess creation")

@@ -64,9 +64,6 @@ class ExecutionAuthorization:
         if task["deadline_at"] and time.time() >= task["deadline_at"]:
             message = "task deadline exceeded"
             raise AuthorizationDenied(message)
-        if task["usage"]["executions"] >= task["budget"]["max_executions"]:
-            message = "execution budget exhausted"
-            raise AuthorizationDenied(message)
         if task["pending_job"] != job.model_dump():
             message = "execution does not match the admitted job"
             raise AuthorizationDenied(message)

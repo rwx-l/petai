@@ -18,7 +18,7 @@ class TaskState(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     BLOCKED = "blocked"  # a dependency failed / was cancelled
-    EXHAUSTED = "exhausted"  # budget exhausted before objective met
+    EXHAUSTED = "exhausted"  # legacy count-limited tasks; operator recovery only
     CANCELLED = "cancelled"
     DEAD_LETTER = "dead_letter"  # needs human investigation
 
@@ -40,19 +40,18 @@ TRANSITIONS: dict[TaskState, set[TaskState]] = {
         TaskState.READY,
         TaskState.WAITING,
         TaskState.COMPLETED,
-        TaskState.EXHAUSTED,
         TaskState.DEAD_LETTER,
     },
     TaskState.WAITING: {TaskState.READY, TaskState.BLOCKED},
+    TaskState.EXHAUSTED: {TaskState.PENDING},  # explicit legacy recovery
+    TaskState.BLOCKED: {TaskState.PENDING},  # explicit dependency recovery
 }
 for _s in (TaskState.PENDING, TaskState.READY, TaskState.RUNNING, TaskState.WAITING):
     TRANSITIONS[_s] |= {TaskState.CANCELLED, TaskState.FAILED}
 
 
 class Budget(BaseModel):
-    max_invocations: int = 5
     max_retries: int = 2
-    max_executions: int = 10
     deadline_s: float | None = None
 
 
