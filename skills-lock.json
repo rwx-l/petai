@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "skills": {
+    "kitted-commits": {
+      "source": "rwx-l/agent-kit",
+      "sourceType": "github",
+      "ref": "main",
+      "commit": "ea3352f42c8442241e55f923f7be1cfd2c98cbc6",
+      "skillPath": "skills/kitted-commits/SKILL.md",
+      "computedHash": "88a7a0331c6b8f29b4f56b643f536b12b139e4c14ac8accadb2daae7e2434201"
+    },
+    "kitted-python": {
+      "source": "rwx-l/agent-kit",
+      "sourceType": "github",
+      "ref": "main",
+      "commit": "ea3352f42c8442241e55f923f7be1cfd2c98cbc6",
+      "skillPath": "skills/kitted-python/SKILL.md",
+      "computedHash": "c21d4f321305d0315a76c1f0d4e5d8f73a03e6201ecff5a55071830ffc6da256"
+    },
+    "kitted-python-project": {
+      "source": "rwx-l/agent-kit",
+      "sourceType": "github",
+      "ref": "main",
+      "commit": "ea3352f42c8442241e55f923f7be1cfd2c98cbc6",
+      "skillPath": "skills/kitted-python-project/SKILL.md",
+      "computedHash": "05330dc4e76a6c9d456ac142eb284e3fd5c789b5f725f94ba87b50cc8212ff48"
+    },
+    "kitted-python-scripts": {
+      "source": "rwx-l/agent-kit",
+      "sourceType": "github",
+      "ref": "main",
+      "commit": "ea3352f42c8442241e55f923f7be1cfd2c98cbc6",
+      "skillPath": "skills/kitted-python-scripts/SKILL.md",
+      "computedHash": "4c7348296f846091a8e32ff9b4313f1215c940f6e834fd82da4f09d15b4e4170"
+    },
+    "kitted-tickets": {
+      "source": "rwx-l/agent-kit",
+      "sourceType": "github",
+      "ref": "main",
+      "commit": "ea3352f42c8442241e55f923f7be1cfd2c98cbc6",
+      "skillPath": "skills/kitted-tickets/SKILL.md",
+      "computedHash": "58d7716083f4ae9d2749109ca3727f099a52dded8300a6da00ac3bc2ff139b62"
+    }
+  }
+}
