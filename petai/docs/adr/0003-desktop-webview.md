@@ -1,15 +1,21 @@
-# ADR-0003: Desktop WebView
+# ADR-0003: Use a WebView for the desktop window
 
-Status: Proposed (preferred candidate: pywebview)
+Status: Proposed
 
 ## Context
 
-The operator prefers a native desktop workbench and leans toward pywebview. A separate browser UI and a TUI-only constraint are not required.
+The operator prefers a desktop window with a web interface. Opening a
+separate browser is an alternative. The host runs in Python.
 
-## Decision to validate
+## Decision
 
-Use pywebview as the first candidate for a desktop shell. Validate local assets, bidirectional Python/frontend communication, responsiveness and compatibility with the supported Python environment in t002. Record the outcome and revise the decision if the candidate fails.
+Consider pywebview for a native window that displays local assets and
+lets the interface call the Python host. The operator prefers this
+option, but platform compatibility and responsiveness remain unverified.
 
 ## Consequences
 
-Do not select a frontend framework, local HTTP server or cross-platform packaging strategy before a requirement justifies it. Keep remotely supplied content untrusted and separate from privileged host operations.
+An embedded WebView would give Petai control over the window's lifetime
+and would depend on the platform's web engine. The bridge would expose
+privileged host operations to the page. Only trusted local code should
+have that access. Agent output is untrusted data.

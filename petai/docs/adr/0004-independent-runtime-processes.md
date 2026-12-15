@@ -1,15 +1,21 @@
-# ADR-0004: Independent runtime processes
+# ADR-0004: Run each agent in a separate process
 
 Status: Accepted
 
 ## Context
 
-The operator wants multiple independent runtime processes, with visibility and control over each.
+The operator wants to run several agents at once and retain control of
+the others if one fails or needs to stop.
 
 ## Decision
 
-Each managed runtime executes in a separate operating-system process from the UI host and other runtimes. The host tracks identity and lifecycle and owns the processes it starts. A runtime failure must not crash other runtimes or the UI.
+Give each managed runtime its own operating-system process, separate from
+the host and the other runtimes. The host tracks the identity and lifetime
+of each process it starts. An agent's own process can provide this boundary.
 
 ## Consequences
 
-Process separation is a lifecycle and fault-isolation boundary, not a security sandbox. Runtime communication and process-tree shutdown behavior must be tested. Avoid introducing a scheduler, daemon or distributed execution system until needed.
+The host can stop one runtime independently and report an unexpected
+exit. It must associate output and errors with the correct session and
+clean up the processes it owns. Process separation alone does not
+restrict a runtime's access to the operator's files or credentials.

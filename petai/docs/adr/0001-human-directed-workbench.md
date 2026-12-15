@@ -1,15 +1,21 @@
-# ADR-0001: Human-directed workbench
+# ADR-0001: Put the operator in control of the workbench
 
 Status: Accepted
 
 ## Context
 
-Petai v1 began as an autonomous security assessment orchestration engine. Petai v2 starts from a clean slate. The operator needs to interact with and observe multiple independent agent runtimes.
+The v1 prototype organised work around automated assessments. The operator
+wants to converse directly with agents, see what each is doing and decide
+when to intervene. A useful session can start with a single message.
 
 ## Decision
 
-Build the human-directed workbench first. Demonstrate a complete operator workflow with deterministic test runtimes before adding real agent integrations. Reuse lessons from v1 where justified by actual v2 requirements, not its components by default.
+Build Petai as a local, human-directed workbench. The operator chooses
+which runtime to address and can observe, interrupt or stop its work.
 
 ## Consequences
 
-Scheduling, task graphs, model routing, governors, persistence, artifact and knowledge systems are deferred until their requirements are demonstrated. The workbench is not an autonomous scheduler with a cosmetic UI.
+An operator can use a session without defining tasks or a schedule.
+This leaves coordination between sessions to the operator. The
+[v1 prototype](https://github.com/rwx-l/petai/tree/v1-prototype) remains
+a reference for problems that recur in the workbench.
