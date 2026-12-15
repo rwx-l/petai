@@ -1,41 +1,47 @@
 # ADR-0007: Subscription-backed agent integration
 
-Status: Proposed (preferred candidate: ACP; selection pending t008)
+Status: Accepted for the initial integration (validation pending t008)
 
 ## Context
 
-The operator requires local use of existing monthly Claude subscriptions and OpenCode, with possible future use of ChatGPT/Codex subscriptions. Petai is a human-directed workbench for existing agent harnesses, not initially a replacement agent loop or an inference gateway.
+The operator wants to use existing monthly Claude subscriptions, with OpenCode and possibly ChatGPT/Codex support later. Petai is a human-directed local workbench for agent harnesses, not initially a replacement agent loop or an inference gateway.
+
+## Decision
+
+Use Anthropic's official Claude Agent SDK for Python (`claude-agent-sdk`) for the first real agent runtime. The SDK controls an unmodified Claude Code binary; Petai owns the runtime process, lifecycle and presentation, while Claude Code owns inference, its agent loop, sessions and native tools.
+
+Use the locally installed Claude Code binary and its supported native sign-in flow for personal subscription use, subject to t008 verifying compatibility and authorization. Use the SDK's documented bidirectional client for conversational turns, streamed events, permission requests and interruption; do not invent a protocol around Claude Code or wrap its terminal UI.
+
+The first integration should use the existing runtime contract from ADR-0006 without introducing a provider registry, generic harness abstraction or ACP implementation. Use conservative tool permissions; the operator must approve actions that require permission, or the runtime must deny them safely. Generalize only when a second real integration demonstrates the need.
 
 ## Requirements
 
-- Use supported subscription-backed authentication for the actual local use case; metered API billing is opt-in, not an automatic fallback.
-- Support native Claude Code and OpenCode as distinct harnesses. Evaluate Codex as a possible additional harness.
-- Delegate sign-in, credential storage, token refresh and inference to the underlying harness through documented flows. Do not collect, copy, proxy or exchange provider subscription tokens, bypass authentication restrictions, or share accounts.
+- Use supported subscription-backed authentication for the actual local use case; metered API billing and subscription extra usage are not automatic fallbacks.
+- Delegate sign-in, credential storage, token refresh and inference to Claude Code through documented flows. Do not collect, copy, proxy or exchange provider subscription tokens, bypass authentication restrictions, or share accounts.
 - Keep each runtime independently owned and stoppable. Preserve structured streaming, session interaction, permission requests, cancellation and native harness features.
-- Determine the active harness, selected model and billing/authentication mode where the harness exposes them. If subscription use cannot be verified or a paid fallback would be required, fail visibly rather than silently invoking metered inference.
+- Determine the active harness, selected model and billing/authentication mode where exposed. If subscription use without unapproved charges cannot be established, fail visibly instead of invoking metered inference.
+- Confirm actual SDK/CLI versions, their compatibility with the project's Python baseline, documented authentication and applicable terms in t008 before implementing t009. If validation fails, return to the operator for a decision; do not silently switch to another integration or billing mechanism.
 
-## Candidates
+Anthropic's documentation on 2026-12-15 states that Agent SDK usage signed in with a Claude plan draws from the plan's limits. It separately restricts third-party products from handling Claude subscription tokens or offering Claude account login on their behalf. This decision concerns personal local use of the unmodified binary, not authorization to redistribute a subscription-backed service. Recheck conditions and account eligibility before live use or any broader distribution.
 
-1. Direct ACP client over local stdio: Claude Agent ACP, OpenCode's native `opencode acp`, and the Codex ACP adapter. Leading candidate because it provides a shared interaction protocol across separate harnesses. Validate protocol versions and negotiated capabilities; do not assume feature parity.
-2. Native harness interfaces: Claude Agent SDK and `claude -p`; OpenCode's native server/API; Codex app-server, SDK or exec. Compare native feature fidelity, authentication, lifecycle control and maintenance cost.
-3. ACP Bridge (assumed to mean xiwan/acp-bridge): additional HTTP gateway and orchestration layer. Defer unless a demonstrated remote execution requirement justifies it.
-4. Direct model APIs: generally require separate API billing and a custom harness. OpenAI's supported Sign in with ChatGPT flow can enable eligible open-source apps to use eligible plan-backed Responses API requests, but is not needed for the initial native harness integration.
+## Deferred alternatives
 
-## Decision to make
-
-t008 ranks the candidates and selects the first Claude runtime integration and the path to OpenCode support. Test whether one ACP client can serve both without sacrificing required features. Use Codex to assess extensibility; adding it is optional until requested. Prefer the smallest viable protocol surface, not a speculative abstraction. If a candidate cannot use the operator's subscription through supported means, it does not qualify as the default.
-
-As of 2026-12-15, Anthropic documents personal subscription use of the Agent SDK and print mode. Its product and authentication terms distinguish using an unmodified natively authenticated Claude Code binary from third-party applications handling subscription tokens. OpenCode documents a native Claude Agent integration and ChatGPT sign-in for eligible plans; its ACP server uses existing provider credentials. Codex ACP documents ChatGPT login. These are documentation findings, not live tests or a blanket authorization for redistribution. Recheck actual adapter versions, supported authentication, account eligibility and applicable terms before implementation. Do not override adapter restrictions.
+- `claude -p`: useful native print-mode alternative if the SDK proves unsuitable; not a parallel implementation.
+- OpenCode: desired second harness. Revisit its documented native server/SDK and ACP interface after the Claude runtime is working; verify available subscription-backed providers and evaluate the common runtime contract against a second real harness before generalizing.
+- Codex: possible later harness using its documented app-server, SDK, exec or ACP adapter with eligible native authentication.
+- Direct ACP: defer building an ACP client or server until multiple harnesses justify the common protocol. An existing adapter may be preferable to writing one; evaluate feature parity, auth and negotiated capabilities at that point.
+- ACP Bridge: defer an additional HTTP gateway unless a concrete remote-execution need arises.
+- Direct model APIs: defer building a custom inference harness. Even billing credits tied to a subscription do not authorize metered fallback.
 
 ## References
 
-- https://code.claude.com/docs/en/legal-and-compliance
+- https://github.com/anthropics/claude-agent-sdk-python
 - https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan
-- https://github.com/agentclientprotocol/claude-agent-acp
+- https://code.claude.com/docs/en/legal-and-compliance
 - https://opencode.ai/docs/providers
 - https://opencode.ai/docs/cli/acp
-- https://github.com/agentclientprotocol/codex-acp
 - https://developers.openai.com/blog/codex-as-a-platform
-- https://developers.openai.com/siwc/token-sharing-open-source
 - https://agentclientprotocol.com/
+- https://github.com/agentclientprotocol/claude-agent-acp
+- https://github.com/agentclientprotocol/codex-acp
 - https://github.com/xiwan/acp-bridge
