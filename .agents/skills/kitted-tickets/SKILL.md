@@ -137,11 +137,12 @@ decided against.
    idea gets different names:
 
    ```bash
-   git grep -i -l -E 'dark (mode|theme)' origin/main -- tickets docs/adr docs/decisions adr
+   git grep -i -l -E 'dark (mode|theme)' origin/main -- tickets ':(glob)**/adr/**' ':(glob)**/docs/decisions/**'
    ```
 
-   That covers open and closed tickets and decision records. No output
-   means no matches.
+   Run from the repository root. This searches open and closed tickets
+   and decision records at the root and in components. Include any other
+   record locations the project uses. No output means no matches.
 2. Read the matches.
    - Already open: add to that ticket instead.
    - Rejected before (closed as `wontfix`, or a decision against it): tell
@@ -274,6 +275,7 @@ leaves them signed out. The first ticket covers both paths.
   - `relates_to`: related tickets, including any that must be done first;
     say which in the description ("needs t109 first").
   - `decisions`: decision records the ticket follows from or affects.
+    Use paths from the repository root when collections share numbers.
 - Front matter is flat: `key: value`, lists inline as `[a, b]`, no comments.
 - Links are stored on one side only. Find the other side by searching for the
   id: `git grep -l t110 origin/main -- tickets`.
