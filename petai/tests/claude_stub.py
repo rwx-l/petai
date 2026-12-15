@@ -59,16 +59,109 @@ elif scenario == "ambiguous":
 elif scenario == "paid":
     usage["rate_limits"] = {"extra_usage": {"is_enabled": True}}
 
-for line in sys.stdin:
-    frame = json.loads(line)
-    if frame["type"] == "user":
-        with Path("prompts").open("a") as log:
-            log.write(frame["message"]["content"] + "\n")
-        sys.exit(1)
-    match frame["request"]["subtype"]:
+
+def delta(text: str) -> None:
+    emit(
+        {
+            "type": "stream_event",
+            "session_id": "test",
+            "uuid": "stream",
+            "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}},
+        }
+    )
+
+
+def result(**fields: object) -> None:
+    emit(
+        {
+            "type": "result",
+            "session_id": "test",
+            "subtype": "success",
+            "duration_ms": 1,
+            "duration_api_ms": 1,
+            "is_error": False,
+            "num_turns": 1,
+            **fields,
+        }
+    )
+
+
+def answer(frame: dict[str, object]) -> None:
+    message = frame["message"]
+    assert isinstance(message, dict)
+    with Path("prompts").open("a") as log:
+        log.write(message["content"] + "\n")
+    assert frame["client_composed"] is True
+    match scenario:
+        case "quota":
+            result(is_error=True, api_error_status=429, result="private diagnostic")
+        case "rejected":
+            emit(
+                {
+                    "type": "rate_limit_event",
+                    "rate_limit_info": {"status": "rejected"},
+                    "uuid": "limit",
+                    "session_id": "test",
+                }
+            )
+        case "dropped":
+            sys.stderr.write("private diagnostic\n")
+            sys.exit(1)
+        case "incomplete":
+            sys.exit(0)
+        case "permission":
+            emit(
+                {
+                    "type": "control_request",
+                    "request_id": "permission",
+                    "request": {"subtype": "can_use_tool", "tool_name": "Write", "input": {}},
+                }
+            )
+        case "interrupt" if message["content"] == "first":
+            delta("pending")
+        case _:
+            delta("hel")
+            delta("lo")
+            result(result="hello")
+
+
+def control(frame: dict[str, object]) -> None:
+    request = frame["request"]
+    assert isinstance(request, dict)
+    match request["subtype"]:
         case "initialize":
-            respond(frame, {"account": account, "claude_code_version": "2.1.347"})
+            respond(
+                frame,
+                {
+                    "account": account,
+                    "claude_code_version": "2.1.347",
+                    "current_permission_mode": "default" if scenario == "mode" else "dontAsk",
+                },
+            )
         case "get_usage":
             respond(frame, usage)
+            if scenario == "changed":
+                usage["rate_limits"] = {"extra_usage": {"is_enabled": True}}
+        case "mcp_status":
+            respond(frame, {"mcpServers": [{"name": "unexpected"}] if scenario == "mcp" else []})
+        case "interrupt":
+            respond(frame, {})
+            delta("stale")
+            result(is_error=True, terminal_reason="aborted_streaming")
         case _:
             sys.exit(1)
+
+
+Path("arguments").write_text(json.dumps(sys.argv[1:]))
+with Path("children").open("a") as children:
+    children.write(f"{os.getpid()}\n")
+for line in sys.stdin:
+    packet = json.loads(line)
+    match packet["type"]:
+        case "user":
+            answer(packet)
+        case "control_request":
+            control(packet)
+        case "control_response":
+            Path("decision").write_text(json.dumps(packet["response"]["response"]))
+            result(permission_denials=[{"tool_name": "Write"}])
