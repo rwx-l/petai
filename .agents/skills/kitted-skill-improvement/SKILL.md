@@ -103,8 +103,10 @@ depends on the fix. Continue independent work. An optional improvement
 does not block a working approach. If no skill change is needed,
 proceed with the authorised project work.
 
-1. Locate the source of the skill. When authorised, prepare the smallest
-   reusable change there and follow its normal review process.
+1. Locate the source of the skill. Follow links and check installation
+   metadata to distinguish an editable source from a managed copy.
+   When authorised, prepare the smallest reusable change at the source
+   and follow its normal review process.
 2. Check discovery. Compare a request that should select the skill with
    a similar one outside its scope. Supplying the skill directly cannot
    show whether an agent would have found it.
@@ -113,11 +115,17 @@ proceed with the authorised project work.
    whose outcome should stay the same. Report whether you reasoned
    through examples, observed an independent run or compared actual runs
    of both versions. Say what remains untested.
-4. Once the approved revision is available, refresh the project's copy
-   through its usual installation process. Verify the new instructions
-   and any version or lock metadata. After a rename, check for stale
-   copies under the old name. Never silently patch a vendored copy or
-   present a pending change as installed.
+4. Check how the project uses the approved change.
+   - **Direct source.** If the project reads the source directly or
+     through a link, verify that the working branch contains the change.
+     Reread the instructions through the path the project uses. Skip
+     installation. Keep the skill change in a separate commit before
+     dependent work.
+   - **Installed copy.** Once the approved revision is available, refresh
+     the copy through the project's usual process. Verify the instructions
+     and any version or lock metadata. Never silently patch a vendored
+     copy or present a pending change as installed.
+   - After a rename, check for stale links and copies under the old name.
 5. Revisit dependent work using the verified guidance. Preserve user
    edits, revise drafts in place and preserve accepted decision history.
    Check affected workflows, tests and docs. Never rewrite published
