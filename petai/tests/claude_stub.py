@@ -128,6 +128,18 @@ def answer(frame: dict[str, object]) -> None:
 def control(frame: dict[str, object]) -> None:
     request = frame["request"]
     assert isinstance(request, dict)
+    if scenario == "control-error":
+        emit(
+            {
+                "type": "control_response",
+                "response": {
+                    "subtype": "error",
+                    "request_id": frame["request_id"],
+                    "error": "private diagnostic",
+                },
+            }
+        )
+        return
     match request["subtype"]:
         case "initialize":
             respond(

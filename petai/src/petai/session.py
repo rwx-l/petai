@@ -1,7 +1,7 @@
 """One conversation in one SDK-owned Claude Code process."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -29,6 +29,15 @@ async def deny(
     return PermissionResultDeny(message=DENIED, interrupt=True)
 
 
+async def control[T](request: Awaitable[T]) -> T:
+    # The SDK raises plain Exception with the provider's text on a rejected
+    # control request. Keep that text out of operator-facing errors.
+    try:
+        return await request
+    except Exception as exc:
+        raise ChatError(LOST) from exc
+
+
 @asynccontextmanager
 async def chat() -> AsyncGenerator[Session]:
     cli, plan = subscription()
@@ -50,13 +59,13 @@ async def chat() -> AsyncGenerator[Session]:
     )
     try:
         async with asyncio.timeout(30):
-            await client.connect()
+            await control(client.connect())
             await check_billing(client, plan)
             info = await client.get_server_info()
             if info is None or info.get("current_permission_mode") != "dontAsk":
                 message = "Claude Code did not confirm the required tool permission mode."
                 raise ChatError(message)
-            servers = await client.get_mcp_status()
+            servers = await control(client.get_mcp_status())
             if servers.get("mcpServers") != []:
                 message = "Cannot establish a text-only session with MCP servers present."
                 raise ChatError(message)
@@ -88,7 +97,7 @@ class Session:
                 else:
                     # Drain through the result so the next turn cannot inherit this reply.
                     async with asyncio.timeout(10):
-                        await self.client.interrupt()
+                        await control(self.client.interrupt())
                         await reader
             finally:
                 stop.cancel()
