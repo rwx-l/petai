@@ -5,6 +5,7 @@ Not tested here: live Claude responses, a desktop host or a real account.
 """
 
 import io
+import json
 import os
 import pty
 import select
@@ -16,10 +17,11 @@ from pathlib import Path
 import pytest
 
 from petai.cli import main
+from petai.history import directory, history
 
 
-def run_cli(text: str, monkeypatch: pytest.MonkeyPatch) -> int:
-    monkeypatch.setattr(sys, "argv", ["petai", "chat"])
+def run_cli(text: str, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
+    monkeypatch.setattr(sys, "argv", ["petai", *(args or ("chat",))])
     monkeypatch.setattr(sys, "stdin", io.StringIO(text))
     return main()
 
@@ -85,7 +87,8 @@ def read_until(fd: int, marker: bytes) -> bytes:
     return data
 
 
-def test_terminal_interrupt(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("save", [False, True])
+def test_terminal_interrupt(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, save: bool) -> None:
     """A terminal Ctrl+C interrupts the reply without killing the SDK child.
 
     Why: terminals normally send SIGINT to every foreground process.
@@ -96,6 +99,7 @@ def test_terminal_interrupt(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("SCENARIO", "interrupt")
     cli = shutil.which("petai")
     assert cli is not None
+    options = ["--save"] if save else []
     master, slave = pty.openpty()
     # Start a new session with the slave as its controlling terminal. Substitute
     # just the bundled executable location before running the installed entry point.
@@ -106,7 +110,7 @@ claude_agent_sdk.__file__ = "__init__.py"
 runpy.run_path(sys.argv.pop(1), run_name="__main__")
 """
     with subprocess.Popen(  # noqa: S603  # fixed script and installed entry point, no shell
-        [sys.executable, "-c", script, cli, "chat"],
+        [sys.executable, "-c", script, cli, "chat", *options],
         stdin=slave,
         stdout=slave,
         stderr=slave,
@@ -114,7 +118,10 @@ runpy.run_path(sys.argv.pop(1), run_name="__main__")
     ) as process:
         os.close(slave)
         try:
-            assert read_until(master, b"> ") == b"> "
+            if save:
+                assert read_until(master, b"> ").startswith(b"Saving conversation ")
+            else:
+                assert read_until(master, b"> ") == b"> "
             os.write(master, b"first\n")
             assert read_until(master, b"pending") == b"first\r\npending"
             # Ctrl+C should reach the SDK via interrupt(), leaving the child alive.
@@ -129,6 +136,12 @@ runpy.run_path(sys.argv.pop(1), run_name="__main__")
             if process.poll() is None:
                 process.kill()
     assert Path("prompts").read_text() == "first\nsecond\n"
+    if save:
+        # After interrupt, the drained stale delta must stay out of both records.
+        (identifier,) = history(None)
+        _, _, partial, _, complete = map(json.loads, history(identifier))
+        assert (partial["status"], partial["text"]) == ("interrupted", "pending")
+        assert (complete["status"], complete["text"]) == ("completed", "hello")
 
 
 @pytest.mark.parametrize("status", ['{"loggedIn":false}', '{"authMethod":"api_key"}'])
@@ -149,3 +162,112 @@ def test_no_prompt_when_blocked(
     assert "private" not in err
     assert Path("children").exists() is False
     assert Path("prompts").exists() is False
+
+
+def test_saved_chat(
+    bundled: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Saved chats filter both sides and are inspectable after sign-out.
+
+    Why: retrospective inspection needs the exact submitted text and one reply per turn.
+    How: split a credential between deltas, repeat it in the result and remove the CLI.
+    Covers: pre-send filtering, record order, model, token counts and offline CLI access.
+    Not covered: metadata availability on a live account.
+    """
+    monkeypatch.setenv("SCENARIO", "filtered")
+    assert (
+        run_cli("host [[private:internal]]\n\ntoken=sample\n/exit\n", monkeypatch, "chat", "--save")
+        == 0
+    )
+    _, err = capsys.readouterr()
+    assert Path("prompts").read_text() == "host [redacted]\ntoken=[redacted]\n"
+
+    # Remove the executable entirely before listing and printing the saved file.
+    bundled.unlink()
+    assert run_cli("", monkeypatch, "history") == 0
+    identifier = capsys.readouterr().out.strip()
+    assert err == f"Saving conversation {identifier}\n"
+    assert run_cli("", monkeypatch, "history", identifier) == 0
+    data = capsys.readouterr().out
+    assert data == (directory() / f"{identifier}.jsonl").read_text()
+    for private in ("internal", "sample", "synthetic", "private diagnostic", "private@example"):
+        assert private not in data
+
+    # Neither the final assistant frame nor the result duplicates streamed text.
+    start, *rows = map(json.loads, data.splitlines())
+    assert start["id"] == identifier
+    assert [(r["turn"], r["event"], r["text"]) for r in rows] == [
+        (1, "user", "host [redacted]"),
+        (1, "assistant", "use [redacted]"),
+        (2, "user", "token=[redacted]"),
+        (2, "assistant", "use [redacted]"),
+    ]
+    assert rows[1]["model"] == "claude-test"
+    assert rows[1]["usage"] == {"input_tokens": 12, "output_tokens": 3}
+
+
+def test_no_deltas(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A result without streamed text still produces one filtered answer.
+
+    Why: some turns supply only final text and per-model usage.
+    How: make the SDK double omit all intermediate frames.
+    Covers: fallback text and model ID, missing usage left unknown.
+    Not covered: multiple models contributing to one turn.
+    """
+    monkeypatch.setenv("SCENARIO", "fallback")
+    assert run_cli("one\n", monkeypatch, "chat", "--save") == 0
+    (identifier,) = history(None)
+    _, _, answer = map(json.loads, history(identifier))
+    assert (answer["text"], answer["model"], answer["usage"]) == (
+        "token=[redacted]",
+        "claude-test",
+        {},
+    )
+
+
+@pytest.mark.parametrize("scenario", ["quota", "changed", "dropped", "permission"])
+def test_failed_turn(scenario: str, bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unsuccessful turn records failure without provider diagnostics.
+
+    Why: reviewers must distinguish failures from successful empty replies.
+    How: interrupt the normal flow at billing, inference or a denied tool request.
+    Covers: one attempted turn, no retry and no private payload on disk.
+    Not covered: a hard process kill before a terminal record.
+    """
+    monkeypatch.setenv("SCENARIO", scenario)
+    assert run_cli("one\ntwo\n", monkeypatch, "chat", "--save") == 1
+    (identifier,) = history(None)
+    rows = list(history(identifier))
+    assert "private" not in "".join(rows)
+    _, user, answer = map(json.loads, rows)
+    assert (user["text"], answer["status"], answer["text"]) == ("one", "failed", "")
+    if scenario == "changed":
+        assert not Path("prompts").exists()
+
+
+def test_ephemeral(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default chat filters outgoing prompts without creating any transcript.
+
+    Why: previous users have never opted in to storage.
+    How: submit marked text and a credential without --save.
+    Covers: absence of local history and filtering at the SDK boundary.
+    Not covered: provider retention.
+    """
+    assert run_cli("[[private:internal]] password=example\n", monkeypatch) == 0
+    assert Path("prompts").read_text() == "[redacted] password=[redacted]\n"
+    assert not directory().exists()
+
+
+def test_unsafe_directory(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A request to save cannot silently fall back to unsaved chat.
+
+    Why: an operator may rely on the file for a later review.
+    How: create an overly permissive state directory before startup.
+    Covers: failure before sending a prompt or creating a file.
+    Not covered: running out of space during a reply.
+    """
+    directory().mkdir(parents=True)
+    directory().chmod(0o750)
+    assert run_cli("one\n", monkeypatch, "chat", "--save") == 1
+    assert not Path("prompts").exists()
+    assert list(directory().iterdir()) == []

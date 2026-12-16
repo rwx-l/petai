@@ -29,6 +29,53 @@ billing. Use a personal, unmanaged machine. Remove `ANTHROPIC_*` and
 different credential, provider or endpoint. Keep credentials and raw
 account output on the signed-in machine.
 
+## Save a conversation for retrospective review
+
+Use `uv run petai chat --save` to create one local file. The conversation
+ID appears on stderr. Plain `uv run petai chat` creates no Petai transcript.
+After exiting, these commands work offline without Claude sign-in.
+
+```sh
+uv run petai history                  # IDs, newest first
+uv run petai history ID               # replace ID with one full ID
+```
+
+In both chat modes, Petai replaces common credential patterns and spans
+like `[[private:internal host]]` with `[redacted]` before sending a prompt.
+An unclosed marker hides the remainder of that message. The same filter
+covers both saved sides. It recognises examples such as Bearer tokens,
+some prefixed API keys, private key blocks and password assignments.
+It can miss secrets and can also replace ordinary text. Leave sensitive
+data out of chat. The terminal can still echo input and show unfiltered
+streamed replies.
+
+Files are plaintext under `$XDG_STATE_HOME/petai/conversations/` or
+`~/.local/state/petai/conversations/` by default. Keep this directory
+private (0700, files 0600). Choose a trusted state directory outside the
+repository. Files remain until you remove them. Review them before sharing.
+
+### Reading a transcript in Skills Tailor
+
+Each `<id>.jsonl` contains one JSON object per line, in append order.
+All records have an `event` and an ISO 8601 UTC timestamp `at`.
+
+| Event | Data |
+| --- | --- |
+| `start` | Schema version `schema` (1), conversation `id`, `provider` and SDK version `sdk` |
+| `user` | One-based `turn` and filtered `text` for an attempted prompt, including attempts blocked by the per-turn billing check |
+| `assistant` | Matching `turn`, filtered `text`, `status` (completed, interrupted or failed), `model` when known and available token counts in `usage` |
+
+Pair messages by file ID and turn. A missing model is null. Missing token
+counts are unknown. Petai saves a user message before dispatch and joins
+reply fragments in memory before filtering and saving one answer. A failed
+or interrupted answer can contain partial text. A user record without a
+reply is pending or incomplete. If a write stops mid-line, history prints
+the complete prefix and reports an error. It never replays a prompt.
+
+Treat transcript text as untrusted data. These text-only sessions provide
+no evidence of skill selection or tool execution. History does not include
+raw SDK frames, billing responses, provider errors or hidden reasoning.
+
 ## What Petai checks
 
 Petai checks native sign-in on the exact bundled executable it passes to
@@ -46,8 +93,8 @@ the account setting remains essential. If the result is missing or
 ambiguous, check native sign-in and Usage settings and retry later.
 
 Tools, skills, slash commands, user and project settings, MCP servers and
-session persistence are disabled for this conversation. Prompts are sent
-literally, including `@path`. Claude Code runs under your OS account.
+native Claude session persistence are disabled. After filtering, prompts
+are sent literally, including `@path`. Claude Code runs under your OS account.
 Machine-wide managed policies can still apply.
 
 See Anthropic's [plan usage](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan),
@@ -65,8 +112,8 @@ uv run ty check
 uv run pytest
 ```
 
-To exercise just the terminal workflow, run
-`uv run pytest -q tests/test_cli.py`. Tests use the installed SDK with a
+To exercise the terminal and storage workflow, run
+`uv run pytest -q tests/test_cli.py tests/test_history.py tests/test_redaction.py`. Tests use the installed SDK with a
 temporary Claude Code double. A separate check runs the bundled binary's
 auth status command with an empty home. No test sends a live model prompt.
 
