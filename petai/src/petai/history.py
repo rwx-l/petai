@@ -76,6 +76,7 @@ class Transcript:
     stream: TextIO
     last_turn: int = 0
     context: str = ""
+    resumed: bool = False
 
     def record(self, event: str, **fields: object) -> None:
         row = {"event": event, "at": datetime.now(UTC).isoformat(), **fields}
@@ -88,7 +89,12 @@ class Transcript:
             raise ChatError(message) from exc
 
     def user(self, turn: int, prompt: str) -> None:
-        self.record("user", turn=turn, text=redact(prompt))
+        self.record(
+            "user",
+            turn=turn,
+            text=redact(prompt),
+            resumed=self.resumed and turn == self.last_turn + 1,
+        )
 
     def assistant(
         self, turn: int, reply: str, status: str, model: str | None, usage: dict[str, int]
@@ -192,6 +198,10 @@ def restore(identifier: str, stream: TextIO) -> Transcript:
                 if status == "completed":
                     pairs.append({"user": redact(pending), "assistant": redact(text)})
                 pending = None
+            case {"event": "tool_request" | "tool_result" | "skill", "turn": number} if (
+                pending is not None and number == turn
+            ):
+                continue
             case _:
                 message = "Cannot resume a conversation with invalid turn records."
                 raise ChatError(message)
@@ -207,7 +217,7 @@ def restore(identifier: str, stream: TextIO) -> Transcript:
             f"{payload}\nCurrent request:\n"
         )
     stream.seek(0, os.SEEK_END)
-    return Transcript(identifier, stream, turn, context)
+    return Transcript(identifier, stream, turn, context, resumed=True)
 
 
 @contextmanager

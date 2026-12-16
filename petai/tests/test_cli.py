@@ -4,6 +4,7 @@ Setup: use pipes for short sessions and a controlling pseudo-terminal for Ctrl+C
 Not tested here: live Claude responses, a desktop host or a real account.
 """
 
+import hashlib
 import io
 import json
 import os
@@ -239,7 +240,16 @@ def test_failed_turn(scenario: str, bundled: Path, monkeypatch: pytest.MonkeyPat
     (identifier,) = history(None)
     rows = list(history(identifier))
     assert "private" not in "".join(rows)
-    _, user, answer = map(json.loads, rows)
+    _, user, *events, answer = map(json.loads, rows)
+    if scenario == "permission":
+        (denial,) = events
+        assert (denial["event"], denial["name"], denial["status"]) == (
+            "tool_result",
+            "Write",
+            "denied",
+        )
+    else:
+        assert events == []
     assert (user["text"], answer["status"], answer["text"]) == ("one", "failed", "")
     if scenario == "changed":
         assert not Path("prompts").exists()
@@ -303,9 +313,86 @@ def test_resume(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The log retains the operator's actual messages without duplicating prior text.
     rows = list(map(json.loads, history(log.id)))
     assert len(rows) == 12
+    assert rows[-4]["resumed"] is True
+    assert rows[-2]["resumed"] is False
     assert [(row["turn"], row["text"]) for row in rows[-4:]] == [
         (5, "token=[redacted]"),
         (5, "hello"),
         (6, "next"),
         (6, "hello"),
     ]
+
+
+def test_selected_skill(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An explicitly supplied skill records the exact revision used at launch.
+
+    Why: later edits must not be mistaken for the instructions provided earlier.
+    How: send two turns with a marked private span in a real project skill.
+    Covers: filtered delivery once, source digest and no body stored or replayed.
+    Not covered: whether a model actually followed the instructions.
+    """
+    path = Path(".agents/skills/example/SKILL.md")
+    path.parent.mkdir(parents=True)
+    source = b"Use short words. [[private:internal]]"
+    path.write_bytes(source)
+    assert run_cli("hello\nnext\n", monkeypatch, "chat", "--skill", "example") == 0
+    assert Path("prompts").read_text() == (
+        "Operator-selected skill example:\nUse short words. [redacted]\n\nhello\nnext\n"
+    )
+    (identifier,) = history(None)
+    rows = list(history(identifier))
+    assert "short words" not in "".join(rows)
+    assert "internal" not in "".join(rows)
+    _, _, skill, _, _, _ = map(json.loads, rows)
+    assert skill["event"] == "skill"
+    assert (skill["turn"], skill["name"], skill["status"]) == (1, "example", "supplied")
+    assert skill["sha256"] == hashlib.sha256(source).hexdigest()
+
+    # Resuming never loads a new revision automatically.
+    path.write_text("other instructions")
+    assert run_cli("continue\n", monkeypatch, "chat", "--resume", identifier) == 0
+    assert Path("prompts").read_text().count("short words") == 1
+    assert "other instructions" not in Path("prompts").read_text()
+
+
+@pytest.mark.parametrize("name", ["../example", "linked", "missing"])
+def test_invalid_skill(name: str, bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unusable skill paths stop before Claude starts.
+
+    Why: a project symlink could cause accidental disclosure of an unrelated file.
+    How: point a skill at a file outside its directory or give an invalid name.
+    Covers: link, traversal and missing file rejection without any provider calls.
+    Not covered: trustworthiness of a regular file explicitly selected by the user.
+    """
+    path = Path(".agents/skills/linked/SKILL.md")
+    path.parent.mkdir(parents=True)
+    path.symlink_to(bundled)
+    assert run_cli("hello\n", monkeypatch, "chat", "--skill", name) == 1
+    assert not Path("children").exists()
+    assert not directory().exists()
+
+
+def test_tool_metadata(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """SDK activity is correlated without saving arguments, IDs or result bodies.
+
+    Why: an attempted Skill request alone cannot establish a loaded version.
+    How: send synthetic tool blocks through the SDK without executing a tool.
+    Covers: matching call references, unknown revision, outcome and replay exclusion.
+    Not covered: actual tool execution, which is disabled.
+    """
+    monkeypatch.setenv("SCENARIO", "activity")
+    assert run_cli("one\n", monkeypatch) == 0
+    (identifier,) = history(None)
+    rows = list(history(identifier))
+    assert "private" not in "".join(rows)
+    assert "raw-id" not in "".join(rows)
+    _, _, request, skill, result, _ = map(json.loads, rows)
+    assert (request["event"], request["name"], request["turn"]) == ("tool_request", "Skill", 1)
+    assert (
+        request["call"] == skill["call"] == result["call"] == hashlib.sha256(b"raw-id").hexdigest()
+    )
+    assert (skill["name"], skill["status"], skill["sha256"]) == ("test-skill", "requested", None)
+    assert (result["event"], result["status"]) == ("tool_result", "error")
+    monkeypatch.delenv("SCENARIO")
+    assert run_cli("next\n", monkeypatch, "chat", "--resume", identifier) == 0
+    assert "test-skill" not in Path("prompts").read_text()
