@@ -5,6 +5,9 @@ a `SKILL.md` and any assets it needs. Petai uses these files directly.
 The links in [Claude Code's directory](../.claude/skills/) resolve to
 the same files.
 
+See the [Skills Tailor decisions](docs/adr/) for when to use conversation
+history, how to attribute a failure and how to compare skill revisions.
+
 ## Working here
 
 Read the [authoring guidance](AGENTS.md). When adding a skill, give its
