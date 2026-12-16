@@ -1,11 +1,12 @@
 """Local JSON Lines transcripts. Only the creating process writes a conversation."""
 
+import hashlib
 import json
 import os
 import re
 import stat
 from collections.abc import Generator, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,11 +21,23 @@ from petai.subscription import ChatError
 _ID = re.compile("[0-9a-f]{32}")
 
 
+def project_root() -> Path:
+    here = Path.cwd().resolve()
+    for path in (here, *here.parents):
+        if (path / ".git").exists():
+            return path
+    return here
+
+
+def project_id() -> str:
+    return hashlib.sha256(os.fsencode(project_root())).hexdigest()
+
+
 def directory() -> Path:
     state = Path(os.environ.get("XDG_STATE_HOME", ""))
     if not state.is_absolute():
         state = Path.home() / ".local" / "state"
-    return state / "petai" / "conversations"
+    return state / "petai" / "conversations" / project_id()
 
 
 def check_private(info: os.stat_result, mode: int) -> None:
@@ -38,13 +51,19 @@ def storage(*, create: bool) -> Generator[int]:
     path = directory()
     try:
         if create:
-            path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd = os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
-        try:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+        with ExitStack() as stack:
+            parent = os.open(path.parent, flags)
+            stack.callback(os.close, parent)
+            check_private(os.fstat(parent), 0o700)
+            if create:
+                with suppress(FileExistsError):
+                    os.mkdir(path.name, 0o700, dir_fd=parent)
+            fd = os.open(path.name, flags, dir_fd=parent)
+            stack.callback(os.close, fd)
             check_private(os.fstat(fd), 0o700)
             yield fd
-        finally:
-            os.close(fd)
     except OSError as exc:
         message = "Cannot access Petai conversation storage. Check the state directory."
         raise ChatError(message) from exc
@@ -85,7 +104,14 @@ def new_transcript() -> Generator[Transcript]:
             fd = os.open(f"{identifier}.jsonl", flags, 0o600, dir_fd=folder)
             stream = stack.enter_context(os.fdopen(fd, "a"))
             log = Transcript(identifier, stream)
-            log.record("start", schema=1, id=identifier, provider="claude", sdk=__version__)
+            log.record(
+                "start",
+                schema=1,
+                id=identifier,
+                project=project_id(),
+                provider="claude",
+                sdk=__version__,
+            )
             os.fsync(folder)
         yield log
 

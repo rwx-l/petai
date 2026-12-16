@@ -41,7 +41,7 @@ def test_exit(
         [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
     ) as other:
         try:
-            assert run_cli("one\n\ntwo\n" + end, monkeypatch) == 0
+            assert run_cli("one\n\ntwo\n" + end, monkeypatch, "chat", "--no-save") == 0
             assert capsys.readouterr() == ("> hello\n> > hello\n> ", "")
             assert other.poll() is None
             # A single child should have handled both turns and exited.
@@ -99,7 +99,7 @@ def test_terminal_interrupt(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, s
     monkeypatch.setenv("SCENARIO", "interrupt")
     cli = shutil.which("petai")
     assert cli is not None
-    options = ["--save"] if save else []
+    options = [] if save else ["--no-save"]
     master, slave = pty.openpty()
     # Start a new session with the slave as its controlling terminal. Substitute
     # just the bundled executable location before running the installed entry point.
@@ -246,14 +246,14 @@ def test_failed_turn(scenario: str, bundled: Path, monkeypatch: pytest.MonkeyPat
 
 
 def test_ephemeral(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Default chat filters outgoing prompts without creating any transcript.
+    """Opted-out chat filters outgoing prompts without creating any transcript.
 
-    Why: previous users have never opted in to storage.
-    How: submit marked text and a credential without --save.
+    Why: an operator needs to be able to exclude a private chat.
+    How: submit marked text and a credential with --no-save.
     Covers: absence of local history and filtering at the SDK boundary.
     Not covered: provider retention.
     """
-    assert run_cli("[[private:internal]] password=example\n", monkeypatch) == 0
+    assert run_cli("[[private:internal]] password=example\n", monkeypatch, "chat", "--no-save") == 0
     assert Path("prompts").read_text() == "[redacted] password=[redacted]\n"
     assert not directory().exists()
 
@@ -266,7 +266,8 @@ def test_unsafe_directory(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     Covers: failure before sending a prompt or creating a file.
     Not covered: running out of space during a reply.
     """
-    directory().mkdir(parents=True)
+    directory().parent.mkdir(mode=0o700, parents=True)
+    directory().mkdir()
     directory().chmod(0o750)
     assert run_cli("one\n", monkeypatch, "chat", "--save") == 1
     assert not Path("prompts").exists()

@@ -4,6 +4,7 @@ Setup: create real directories and inspect bytes while the writer is open.
 Not tested here: filesystem durability after loss of power or provider output.
 """
 
+import hashlib
 import json
 import stat
 from datetime import UTC, datetime
@@ -29,7 +30,12 @@ def test_transcript(isolated: Path) -> None:
         log.user(1, "first [[private:example]]")
         log.assistant(1, "two\nlines\x1b", "completed", None, {})
         # The file and directory grant no permissions to other users.
-        path = isolated / ".local/state/petai/conversations" / f"{log.id}.jsonl"
+        path = (
+            isolated
+            / ".local/state/petai/conversations"
+            / hashlib.sha256(bytes(isolated)).hexdigest()
+            / f"{log.id}.jsonl"
+        )
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert "example" not in path.read_text()
@@ -54,7 +60,12 @@ def test_incomplete_tail(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("XDG_STATE_HOME", str(isolated / "state"))
     with new_transcript() as log:
         log.user(1, "question")
-    path = isolated / "state/petai/conversations" / f"{log.id}.jsonl"
+    path = (
+        isolated
+        / "state/petai/conversations"
+        / hashlib.sha256(bytes(isolated)).hexdigest()
+        / f"{log.id}.jsonl"
+    )
     with path.open("a") as stream:
         stream.write('{"event":')
     rows = history(log.id)
@@ -85,3 +96,25 @@ def test_untrusted_paths(isolated: Path) -> None:
     with pytest.raises(ChatError, match="storage"):
         list(history(log.id))
     assert list(history(None)) == []
+
+
+def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """History follows a worktree, including linked worktrees with a .git file.
+
+    Why: a different project must not be offered the operator's earlier conversation.
+    How: create two worktrees, open a log from a subdirectory and then change roots.
+    Covers: sharing within one root and rejecting a known ID from another project.
+    Not covered: moving the worktree or replacing the directory at the same path.
+    """
+    (isolated / ".git").mkdir()
+    with new_transcript() as log:
+        log.user(1, "first project")
+    subdir = isolated / "app"
+    subdir.mkdir()
+    monkeypatch.chdir(subdir)
+    assert list(history(None)) == [log.id]
+    (subdir / ".git").touch()
+    with new_transcript() as other:
+        assert list(history(None)) == [other.id]
+        with pytest.raises(ChatError, match="storage"):
+            list(history(log.id))

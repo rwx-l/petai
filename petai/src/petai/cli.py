@@ -112,7 +112,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="petai")
     commands = parser.add_subparsers(dest="command", required=True)
     talk = commands.add_parser("chat", help="Chat with Claude. Use /exit to quit.")
-    talk.add_argument("--save", action="store_true", help="Save a filtered local transcript.")
+    talk.add_argument(
+        "--save",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Save a filtered transcript for this project (default on).",
+    )
     view = commands.add_parser("history", help="List saved IDs or read one transcript offline.")
     view.add_argument("id", nargs="?", help="Full conversation ID to print as JSON Lines.")
     args = parser.parse_args()

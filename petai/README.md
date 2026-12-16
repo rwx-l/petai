@@ -31,8 +31,10 @@ account output on the signed-in machine.
 
 ## Save a conversation for retrospective review
 
-Use `uv run petai chat --save` to create one local file. The conversation
-ID appears on stderr. Plain `uv run petai chat` creates no Petai transcript.
+**Chat now saves by default.** Use `uv run petai chat --no-save` for an
+ephemeral conversation. The ID for a saved chat appears on stderr.
+The nearest Git worktree root groups its subdirectories together.
+Outside Git, each working directory has its own history.
 After exiting, these commands work offline without Claude sign-in.
 
 ```sh
@@ -49,8 +51,11 @@ It can miss secrets and can also replace ordinary text. Leave sensitive
 data out of chat. The terminal can still echo input and show unfiltered
 streamed replies.
 
-Files are plaintext under `$XDG_STATE_HOME/petai/conversations/` or
-`~/.local/state/petai/conversations/` by default. Keep this directory
+Files are plaintext in a project subdirectory under
+`$XDG_STATE_HOME/petai/conversations/` or `~/.local/state/petai/conversations/`.
+Its name and the start record's `project` field are the SHA-256 digest
+of the resolved root path. Moving a checkout changes its history scope.
+Earlier unscoped files stay in the parent directory for manual inspection. Keep this directory
 private (0700, files 0600). Choose a trusted state directory outside the
 repository. Files remain until you remove them. Review them before sharing.
 
