@@ -1,10 +1,7 @@
 """Evidence for a single turn. Keep tool payloads and skill bodies off disk."""
 
 import hashlib
-import os
 import re
-import stat
-from contextlib import ExitStack
 from dataclasses import dataclass
 
 from claude_agent_sdk import (
@@ -14,48 +11,15 @@ from claude_agent_sdk import (
     ToolUseBlock,
     UserMessage,
 )
+from skills_tailor.project import Skill, read_skill
 
-from petai.history import Transcript, project_root
+from petai.history import Transcript
 from petai.redaction import redact
-from petai.subscription import ChatError
-
-
-@dataclass(frozen=True)
-class Skill:
-    name: str
-    sha256: str
-    text: str
 
 
 def load_skill(name: str) -> Skill:
     source = read_skill(name)
     return Skill(source.name, source.sha256, redact(source.text))
-
-
-def read_skill(name: str) -> Skill:
-    if not re.fullmatch("[a-z0-9][a-z0-9-]{0,63}", name):
-        message = "Use a project skill name, not a path."
-        raise ChatError(message)
-    invalid = "Expected a readable, regular project SKILL.md of 1 to 65536 UTF-8 bytes."
-    try:
-        with ExitStack() as stack:
-            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-            folder = os.open(project_root(), flags)
-            stack.callback(os.close, folder)
-            for part in (".agents", "skills", name):
-                folder = os.open(part, flags, dir_fd=folder)
-                stack.callback(os.close, folder)
-            fd = os.open("SKILL.md", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
-            with os.fdopen(fd, "rb") as stream:
-                info = os.fstat(fd)
-                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                    raise ChatError(invalid)
-                content = stream.read(65537)
-                if len(content) > 65536 or not content.strip():
-                    raise ChatError(invalid)
-                return Skill(name, hashlib.sha256(content).hexdigest(), content.decode())
-    except (OSError, UnicodeError) as exc:
-        raise ChatError(invalid) from exc
 
 
 def label(value: object) -> str | None:

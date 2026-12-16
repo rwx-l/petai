@@ -118,9 +118,9 @@ and hidden reasoning. A model can still quote information in its reply.
 
 ## Review a correction from another agent
 
-From `petai/`, choose one finished conversation. These commands print a
-numbered JSONL preview locally. They do not start Claude or import the
-conversation into Petai's resumable history.
+Petai uses [Agent Kit’s Skills Tailor](../agent-kit/README.md#skills-tailor)
+to prepare a numbered JSONL preview. Run these commands from `petai/`
+to inspect one finished conversation locally.
 
 ```sh
 uv run petai review claude ~/.claude/projects/PROJECT/SESSION.jsonl

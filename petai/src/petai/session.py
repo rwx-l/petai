@@ -16,8 +16,9 @@ from claude_agent_sdk import (
     StreamEvent,
     ToolPermissionContext,
 )
+from skills_tailor.project import Skill
 
-from petai.activity import Skill, TurnTrace
+from petai.activity import TurnTrace
 from petai.redaction import redact
 from petai.subscription import ChatError, check_billing, subscription
 

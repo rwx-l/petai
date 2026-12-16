@@ -15,19 +15,12 @@ from typing import TextIO
 from uuid import uuid7
 
 from claude_agent_sdk import __version__
+from skills_tailor.project import project_root
 
 from petai.redaction import redact
 from petai.subscription import ChatError
 
 _ID = re.compile("[0-9a-f]{32}")
-
-
-def project_root() -> Path:
-    here = Path.cwd().resolve()
-    for path in (here, *here.parents):
-        if (path / ".git").exists():
-            return path
-    return here
 
 
 def project_id() -> str:

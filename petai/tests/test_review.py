@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from skills_tailor.review import REQUEST
 
 from petai.cli import main
 from petai.history import directory, new_transcript
-from petai.review import REQUEST
 
 
 def review(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
@@ -61,91 +61,6 @@ def test_claude_offline(
     assert not Path("children").exists()
     assert not directory().exists()
     assert path.read_text() == data
-
-
-def test_codex_mixed_rollout(
-    isolated: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Deduplicate mirrored events without losing repeated or item-only turns."""
-    event = {"type": "event_msg", "payload": {"type": "user_message", "message": "again"}}
-    item = {
-        "type": "response_item",
-        "payload": {
-            "type": "message",
-            "role": "user",
-            "content": [{"type": "input_text", "text": "again"}],
-        },
-    }
-    Path("rollout").write_text(
-        lines(
-            {"type": "session_meta", "payload": {"instructions": "hidden"}},
-            {"type": "turn_context", "payload": {"model": "gpt-test"}},
-            item,
-            event,
-            event,
-            item,
-            {
-                "type": "response_item",
-                "payload": {"type": "function_call", "name": "read", "arguments": "hidden"},
-            },
-            {"type": "event_msg", "payload": {"type": "agent_message", "message": "draft"}},
-            {
-                "type": "response_item",
-                "payload": {
-                    "type": "message",
-                    "role": "assistant",
-                    "content": [{"type": "output_text", "text": "draft"}],
-                },
-            },
-            {
-                "type": "response_item",
-                "payload": {
-                    "type": "message",
-                    "role": "user",
-                    "content": [{"type": "input_text", "text": "shorter"}],
-                },
-            },
-        )
-    )
-    assert review(monkeypatch, "codex", "rollout") == 0
-    out = capsys.readouterr().out
-    assert "hidden" not in out
-    header, first, second, tool, reply, correction = map(json.loads, out.splitlines())
-    assert header["total_records"] == 5
-    assert first["text"] == second["text"] == "again"
-    assert tool["name"] == "read"
-    assert (reply["model"], reply["text"], correction["text"]) == ("gpt-test", "draft", "shorter")
-
-
-@pytest.mark.parametrize("legacy", [True, False])
-def test_opencode(
-    isolated: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    *,
-    legacy: bool,
-) -> None:
-    """Read both session export shapes without opening the live database."""
-    text = {"type": "text", "text": "reply"}
-    if legacy:
-        messages = [
-            {"info": {"role": "user"}, "parts": [{"type": "text", "text": "ask"}]},
-            {"info": {"role": "assistant", "modelID": "m"}, "parts": [text]},
-        ]
-    else:
-        messages = [
-            {"type": "user", "text": "ask"},
-            {"type": "synthetic", "text": "hidden"},
-            {
-                "type": "assistant",
-                "model": {"id": "m"},
-                "content": [{"type": "reasoning", "text": "hidden"}, text],
-            },
-        ]
-    Path("export").write_text(json.dumps({"info": {}, "messages": messages}))
-    assert review(monkeypatch, "opencode", "export") == 0
-    _, user, reply = map(json.loads, capsys.readouterr().out.splitlines())
-    assert (user["text"], reply["text"], reply["model"]) == ("ask", "reply", "m")
 
 
 def test_review_selection(

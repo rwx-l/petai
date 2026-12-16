@@ -12,10 +12,14 @@ from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 
 from claude_agent_sdk import ClaudeSDKError
+from skills_tailor import ReviewError
+from skills_tailor.cli import add_review_arguments
+from skills_tailor.project import Skill
+from skills_tailor.review import REQUEST
 
-from petai.activity import Skill, TurnTrace, load_skill
+from petai.activity import TurnTrace, load_skill
 from petai.history import Transcript, history, new_transcript
-from petai.review import REQUEST, SOURCES, prepare
+from petai.review import prepare
 from petai.session import LOST, ReplyInfo, Session, chat
 from petai.subscription import ChatError
 
@@ -153,11 +157,7 @@ def main() -> int:
     view = commands.add_parser("history", help="List saved IDs or read one transcript offline.")
     view.add_argument("id", nargs="?", help="Full conversation ID to print as JSON Lines.")
     review = commands.add_parser("review", help="Prepare an offline skill review from one chat.")
-    review.add_argument("source", choices=SOURCES)
-    review.add_argument("target", help="Transcript file, OpenCode JSON export or Petai history ID.")
-    review.add_argument("--start", type=int, default=1, help="First evidence record (1-based).")
-    review.add_argument("--end", type=int, help="Last evidence record, inclusive.")
-    review.add_argument("--skill", help="Include this project's current skill as a candidate.")
+    add_review_arguments(review, "Transcript file, OpenCode JSON export or Petai history ID.")
     review.add_argument(
         "--send",
         action="store_true",
@@ -184,7 +184,7 @@ def main() -> int:
             asyncio.run(interact(save=args.save, resume=args.resume, skill_name=args.skill))
     except KeyboardInterrupt:
         return 130
-    except ChatError as exc:
+    except (ChatError, ReviewError) as exc:
         print(f"petai: {exc}", file=sys.stderr)
         return 1
     except TimeoutError:
