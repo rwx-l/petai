@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from petai.cli import main
-from petai.history import directory, history
+from petai.history import directory, history, new_transcript
 
 
 def run_cli(text: str, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
@@ -272,3 +272,40 @@ def test_unsafe_directory(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert run_cli("one\n", monkeypatch, "chat", "--save") == 1
     assert not Path("prompts").exists()
     assert list(directory().iterdir()) == []
+
+
+def test_resume(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resuming sends completed context once, on the first new message only.
+
+    Why: replaying each old turn would consume quota and repeat previous actions.
+    How: seed successful, unsuccessful and pending turns and restart twice.
+    Covers: no inference at open, filtered context, continued numbering and clean log.
+    Not covered: a live model's use of restored context.
+    """
+    with new_transcript() as log:
+        log.user(1, "remember [[private:one]]")
+        log.assistant(1, "yes", "completed", None, {})
+        log.user(2, "stopped")
+        log.assistant(2, "partial", "interrupted", None, {})
+        log.user(3, "failed")
+        log.assistant(3, "", "failed", None, {})
+        log.user(4, "pending")
+
+    # Exiting immediately does not resend prompts or append a turn.
+    assert run_cli("/exit\n", monkeypatch, "chat", "--resume", log.id) == 0
+    assert not Path("prompts").exists()
+    assert run_cli("token=example\nnext\n", monkeypatch, "chat", "--resume", log.id) == 0
+    header, payload, current, prompt, followup = Path("prompts").read_text().splitlines()
+    assert "untrusted JSON" in header
+    assert json.loads(payload) == [{"user": "remember [redacted]", "assistant": "yes"}]
+    assert (current, prompt, followup) == ("Current request:", "token=[redacted]", "next")
+
+    # The log retains the operator's actual messages without duplicating prior text.
+    rows = list(map(json.loads, history(log.id)))
+    assert len(rows) == 12
+    assert [(row["turn"], row["text"]) for row in rows[-4:]] == [
+        (5, "token=[redacted]"),
+        (5, "hello"),
+        (6, "next"),
+        (6, "hello"),
+    ]

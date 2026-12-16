@@ -73,23 +73,29 @@ async def saved_reply(
     status = "failed"
     info = ReplyInfo(None, {})
     try:
-        info = await session.reply(prompt, stream, stop)
+        context = log.context if turn == log.last_turn + 1 else ""
+        info = await session.reply(prompt, stream, stop, context=context)
         status = "interrupted" if stop.is_set() else "completed"
     finally:
         # A credential can straddle any two deltas. Filter only after joining them.
         log.assistant(turn, "".join(chunks), status, info.model, info.usage)
 
 
-async def interact(*, save: bool) -> None:
+async def interact(*, save: bool, resume: str | None) -> None:
     async with chat() as session:
-        with new_transcript() if save else nullcontext() as log:
+        with new_transcript(resume) if save else nullcontext() as log:
             if log is not None:
+                if resume is not None:
+                    print(
+                        "Resuming in a fresh session. Your next message will include completed turns.",
+                        file=sys.stderr,
+                    )
                 print(f"Saving conversation {log.id}", file=sys.stderr)
             await read_prompts(session, log)
 
 
 async def read_prompts(session: Session, log: Transcript | None) -> None:
-    turn = 0
+    turn = log.last_turn if log is not None else 0
     while True:
         try:
             prompt = input("> ")
@@ -118,9 +124,12 @@ def main() -> int:
         default=True,
         help="Save a filtered transcript for this project (default on).",
     )
+    talk.add_argument("--resume", metavar="ID", help="Include saved turns with the next prompt.")
     view = commands.add_parser("history", help="List saved IDs or read one transcript offline.")
     view.add_argument("id", nargs="?", help="Full conversation ID to print as JSON Lines.")
     args = parser.parse_args()
+    if args.command == "chat" and args.resume is not None and not args.save:
+        parser.error("--resume writes to the original conversation. Remove --no-save.")
     # SDK diagnostics may include raw provider payloads.
     logger = logging.getLogger("claude_agent_sdk")
     logger.addHandler(logging.NullHandler())
@@ -130,7 +139,7 @@ def main() -> int:
             for line in history(args.id):
                 print(line)
         else:
-            asyncio.run(interact(save=args.save))
+            asyncio.run(interact(save=args.save, resume=args.resume))
     except KeyboardInterrupt:
         return 130
     except ChatError as exc:

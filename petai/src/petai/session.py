@@ -107,14 +107,19 @@ class Session:
     plan: str
 
     async def reply(
-        self, prompt: str, write: Callable[[str], None], interrupted: asyncio.Event
+        self,
+        prompt: str,
+        write: Callable[[str], None],
+        interrupted: asyncio.Event,
+        *,
+        context: str = "",
     ) -> ReplyInfo:
         # An operator may leave the prompt idle across a billing change.
         await check_billing(self.client, self.plan)
         if interrupted.is_set():
             return ReplyInfo(None, {})
         async with asyncio.timeout(300):
-            await self.client.query(redact(prompt))
+            await self.client.query(context + redact(prompt))
             reader = asyncio.create_task(self._read(write, interrupted))
             stop = asyncio.create_task(interrupted.wait())
             try:

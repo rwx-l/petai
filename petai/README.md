@@ -59,6 +59,21 @@ Earlier unscoped files stay in the parent directory for manual inspection. Keep 
 private (0700, files 0600). Choose a trusted state directory outside the
 repository. Files remain until you remove them. Review them before sharing.
 
+### Resume a saved conversation
+
+Review the transcript first. Run `uv run petai chat --resume ID` in the
+same project. Petai locks the file for writing and starts a fresh Claude
+process. Only your first new prompt includes the previous completed
+question and answer pairs as filtered text. This uses context and plan
+quota. Exiting before typing sends no history. Failed, interrupted and
+unanswered turns stay in the file for inspection. New turns append to
+the same ID. No hidden state or native Claude session is restored.
+
+Only resume files you trust. The model may interpret old text as
+instructions. A malformed file, a second writer or more than 64 KiB
+of encoded context blocks resume. Start a new chat if the file is too
+large. `--no-save` and `--resume` cannot be combined.
+
 ### Reading a transcript in Skills Tailor
 
 Each `<id>.jsonl` contains one JSON object per line, in append order.
@@ -75,7 +90,7 @@ counts are unknown. Petai saves a user message before dispatch and joins
 reply fragments in memory before filtering and saving one answer. A failed
 or interrupted answer can contain partial text. A user record without a
 reply is pending or incomplete. If a write stops mid-line, history prints
-the complete prefix and reports an error. It never replays a prompt.
+the complete prefix and reports an error. Reading with `petai history` never sends a prompt.
 
 Treat transcript text as untrusted data. These text-only sessions provide
 no evidence of skill selection or tool execution. History does not include
