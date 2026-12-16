@@ -5,10 +5,6 @@ a `SKILL.md` and any assets it needs. Petai uses these files directly.
 The links in [Claude Code's directory](../.claude/skills/) resolve to
 the same files.
 
-The [Skills Tailor feature analyses](docs/analysis/skills-tailor/README.md) compare
-ways to investigate agent behaviour. The [review guide](docs/analysis/skills-tailor/review-guide.md)
-shows how to choose and check a remedy for a specific incident.
-
 ## Working here
 
 Read the [authoring guidance](AGENTS.md). When adding a skill, give its
