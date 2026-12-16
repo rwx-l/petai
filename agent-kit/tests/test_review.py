@@ -11,7 +11,7 @@ from skills_tailor.cli import main
 
 
 def review(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
-    monkeypatch.setattr(sys, "argv", ["skills-tailor", *args])
+    monkeypatch.setattr(sys, "argv", ["tailor", *args])
     return main()
 
 
@@ -166,5 +166,5 @@ def test_malformed_suffix_withholds_preview(
     assert review(monkeypatch, "claude", str(path), "--end", "1") == 1
     out, err = capsys.readouterr()
     assert not out
-    assert "Cannot read this history" in err
+    assert err.startswith("tailor: Cannot read this history")
     assert "private example" not in err

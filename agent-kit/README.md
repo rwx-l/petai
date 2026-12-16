@@ -8,16 +8,14 @@ the same files.
 ## Skills Tailor
 
 Use [kitted-skills-tailor](../.agents/skills/kitted-skills-tailor/SKILL.md)
-to review a correction from one saved conversation. The companion CLI runs
-offline on Linux with Python 3.15 and has no runtime dependencies. From
-the repository root, install it with `uv tool install ./agent-kit`. Then run
-it from the project whose skills you want to review.
+to review a correction from one saved conversation. Run `tailor` offline
+from the project whose skills you want to review.
 
 ```sh
-skills-tailor claude session.jsonl
-skills-tailor codex rollout.jsonl --start 2 --end 4 --skill kitted-tickets
-skills-tailor opencode session.json
-skills-tailor petai conversation.jsonl
+tailor claude session.jsonl
+tailor codex rollout.jsonl --start 2 --end 4 --skill kitted-tickets
+tailor opencode session.json
+tailor petai conversation.jsonl
 ```
 
 Supply a Claude Code session transcript, a Codex rollout, an OpenCode
@@ -28,6 +26,20 @@ optional `--skill` adds the current project's skill text and SHA-256 digest.
 The preview preserves literal text and prints to stdout. Review the excerpt
 before sharing it. Petai also accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
+
+### Build or install Tailor
+
+For a single Linux executable with Python bundled, run the following from
+`agent-kit/`. Copy `dist/tailor` to a directory on your `PATH` on a compatible
+Linux machine.
+
+```sh
+uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/skills_tailor/cli.py
+dist/tailor --help
+```
+
+For a uv-managed installation, run `uv tool install ./agent-kit` from the
+repository root. This installs both `tailor` and its alias `skills-tailor`.
 
 ## Working here
 

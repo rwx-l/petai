@@ -24,7 +24,11 @@ def main() -> int:
     try:
         packet = prepare(args.source, records, args.start, args.end, args.skill)
     except ReviewError as exc:
-        print(f"skills-tailor: {exc}", file=sys.stderr)
+        print(f"{parser.prog}: {exc}", file=sys.stderr)
         return 1
     sys.stdout.write(packet)
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -7,15 +7,15 @@ description: Review a correction or successful technique in a selected saved Cla
 
 Start with the conversation the user selected. Use a Claude Code transcript,
 Codex rollout, OpenCode JSON session export or Petai JSONL transcript.
-The `skills-tailor` command reads one file locally. To install it, run
+The `tailor` command reads one file locally. To install it, run
 `uv tool install ./agent-kit` from the root of the [Agent Kit source checkout](https://github.com/rwx-l/petai).
 
 From the project being reviewed, preview the file using its source format.
 These examples use a Codex rollout named `rollout.jsonl`.
 
 ```sh
-skills-tailor codex rollout.jsonl
-skills-tailor codex rollout.jsonl --start 2 --end 4 --skill kitted-tickets
+tailor codex rollout.jsonl
+tailor codex rollout.jsonl --start 2 --end 4 --skill kitted-tickets
 ```
 
 Use inclusive `record` numbers to select the original request, the response
