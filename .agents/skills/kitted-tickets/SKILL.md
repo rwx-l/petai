@@ -11,6 +11,16 @@ after it exists on the remote. Only git is needed.
 
 `<skill-dir>` is the folder holding this file.
 
+## Choose a backlog
+
+Run commands from the directory containing the project's `tickets/` folder.
+This is usually the repository root. If components have separate backlogs,
+work from the component that owns the outcome. Pick work by priority within
+that backlog. For work spanning components, keep one ticket with its owner.
+
+Ticket IDs and branches are unique across the repository. Search all
+backlogs for related work and prerequisites, including closed tickets.
+
 ## How it works
 
 ```
@@ -44,8 +54,8 @@ tickets/closed/t101.md   closed, with a resolution and a reason
 
 ## Setup
 
-Once per repo, when the user wants tickets: create `tickets/` with a first
-ticket through a pull or merge request. Then suggest to the user:
+When the user wants a new backlog, create `tickets/` in the project with
+its first ticket through a pull or merge request. Then suggest to the user:
 
 - in the git host's settings, block force-pushes to branches matching `t*`,
   and delete branches after they are merged;
@@ -63,13 +73,14 @@ git fetch --prune origin
 Tickets not yet done, on the main branch:
 
 ```bash
-git grep -E '^(# |priority:|relates_to:|branch:)' origin/main -- 'tickets/t*.md'
+git grep -E '^(# |priority:|relates_to:|branch:)' origin/main -- ':(glob)tickets/t[0-9]*.md'
 ```
 
-Tickets being worked on, by whom, and when each branch was last pushed:
+Match open tickets against remote branches across the repository. This
+lists the author and commit time of each branch tip:
 
 ```bash
-git for-each-ref --format='%(refname:lstrip=3)  %(authorname)  last push %(committerdate:relative)' 'refs/remotes/origin/t[0-9]*'
+git for-each-ref --format='%(refname:lstrip=3)  %(authorname)  %(committerdate:relative)' 'refs/remotes/origin/t[0-9]*'
 ```
 
 ## Pick up work
@@ -78,10 +89,10 @@ git for-each-ref --format='%(refname:lstrip=3)  %(authorname)  last push %(commi
 2. Choose a ticket that has no branch: highest priority first, then the
    lowest number, which is the oldest.
 3. Read it, and the tickets and decision records it links to. If it needs
-   work from a linked ticket that is still open (its file is still directly
-   in `tickets/` on the main branch), leave it and choose another. If it
-   has a "Needs from user" line, check what the user already supplied or
-   approved. Ask only for what is still missing before claiming.
+   work from a linked ticket that is still open in any backlog on the
+   main branch, leave it and choose another. For "Needs from user", check
+   what the user already supplied or approved. Ask only for what is still
+   missing before claiming.
 4. Check it is still free. No output means free:
 
    ```bash
@@ -137,31 +148,32 @@ decided against.
    idea gets different names:
 
    ```bash
-   git grep -i -l -E 'dark (mode|theme)' origin/main -- tickets ':(glob)**/adr/**' ':(glob)**/docs/decisions/**'
+   git grep -i -l -E 'dark (mode|theme)' origin/main -- ':(top,glob)**/tickets/**' ':(top,glob)**/adr/**' ':(top,glob)**/docs/decisions/**'
    ```
 
-   Run from the repository root. This searches open and closed tickets
-   and decision records at the root and in components. Include any other
-   record locations the project uses. No output means no matches.
+   This searches open and closed tickets and decision records across
+   the repository. Include any other record locations the project uses.
+   No output means no matches.
 2. Read the matches.
    - Already open: add to that ticket instead.
    - Rejected before (closed as `wontfix`, or a decision against it): tell
      the user and quote the reason. Create it only if they still want it, and
      link the old one in `relates_to` or `decisions`.
    - Related but different: create it, with `relates_to`.
-3. Take the next number. This prints the highest id so far:
+3. Take the next number after the highest ID across all backlogs:
 
    ```bash
-   git ls-tree -r --name-only origin/main -- tickets | sed -nE 's#.*/t([0-9]+)\.md$#\1#p' | sort -n | tail -1
+   git ls-tree -r --full-tree --name-only origin/main | sed -nE 's#^(.*/)?tickets/(closed/)?t([0-9]+)\.md$#\3#p' | sort -n | tail -1
    ```
 
 4. Copy `<skill-dir>/assets/ticket.md` to `tickets/t<number>.md` and fill it
    in as "Write a good ticket" says, with a `branch` of the id plus a few
    words.
 5. Commit it on the branch you are on, or on a new branch for a batch of
-   tickets, and get it merged through a pull or merge request. If two new
-   tickets took the same number, the second one conflicts when merged;
-   renumber it.
+   tickets, and get it merged through a pull or merge request. Fetch and
+   check the numbers again before merging. Two components can take the
+   same number without a file conflict. If a number is taken, update the
+   new ticket's filename, ID, branch field and references together.
 
 ## Write a good ticket
 
@@ -277,8 +289,8 @@ leaves them signed out. The first ticket covers both paths.
   - `decisions`: decision records the ticket follows from or affects.
     Use paths from the repository root when collections share numbers.
 - Front matter is flat: `key: value`, lists inline as `[a, b]`, no comments.
-- Links are stored on one side only. Find the other side by searching for the
-  id: `git grep -l t110 origin/main -- tickets`.
+- Links are stored on one side only. Find references across backlogs with
+  `git grep -lw t110 origin/main -- ':(top,glob)**/tickets/**'`.
 
 ## Close with a reason
 
