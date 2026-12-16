@@ -43,8 +43,9 @@ repository root. This installs both `tailor` and its alias `skills-tailor`.
 
 ## Working here
 
-Read the [authoring guidance](AGENTS.md). When adding a skill, give its
-folder and front matter the same name. Add a relative link from
+See the [Agent Kit backlog](tickets/) and [authoring guidance](AGENTS.md).
+Give each new skill's folder and front matter the same name.
+Add a relative link from
 `.claude/skills/<name>` to `../../.agents/skills/<name>`. Verify both
 paths from a fresh checkout with symlink support.
 

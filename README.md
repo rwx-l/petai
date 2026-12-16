@@ -3,11 +3,11 @@
 Petai is a human-directed multi-agent workbench. This repository also
 maintains Agent Kit, the reusable instructions used to develop it.
 
-| Area | Start here | Decisions |
-| --- | --- | --- |
-| Workbench | [Petai](petai/) | [Application decisions](petai/docs/adr/) |
-| Reusable development guidance | [Agent Kit](agent-kit/) · [Skill sources](.agents/skills/) | [Agent Kit decisions](agent-kit/docs/adr/) |
-| Shared work | [Tickets](tickets/) · [Contributor guide](AGENTS.md) | [Repository decisions](docs/adr/) |
+| Area | Start here | Tickets | Decisions |
+| --- | --- | --- | --- |
+| Workbench | [Petai](petai/) | [Petai backlog](petai/tickets/) | [Application decisions](petai/docs/adr/) |
+| Reusable development guidance | [Agent Kit](agent-kit/) · [Skill sources](.agents/skills/) | [Agent Kit backlog](agent-kit/tickets/) | [Agent Kit decisions](agent-kit/docs/adr/) |
+| Shared work | [Contributor guide](AGENTS.md) | [Ticket conventions](AGENTS.md#tickets) | [Repository decisions](docs/adr/) |
 
 Each branch contains its own skill sources. Claude Code reaches the
 same files through relative links in [`.claude/skills/`](.claude/skills/).

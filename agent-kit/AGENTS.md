@@ -5,6 +5,10 @@ These rules cover `agent-kit/` and the reusable sources in
 containing its `SKILL.md` and any supporting files. Edit that source.
 The matching entry under `.claude/skills/` is a relative symlink.
 
+Run [Agent Kit ticket](tickets/) commands from `agent-kit/`, including
+for work on skills at the repository root. Follow the
+[repository ticket conventions](../AGENTS.md#tickets).
+
 Keep application-specific decisions in the application. Before changing
 a shared rule, explain what would improve in another project and obtain
 explicit approval. Never weaken a check to make the current task pass.

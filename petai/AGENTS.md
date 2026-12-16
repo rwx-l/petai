@@ -2,7 +2,8 @@
 
 Treat `petai/` as the application project root. Keep application code,
 tests, dependencies and local setup instructions here. Run application
-checks here. Shared tickets stay at the repository root.
+checks and [Petai ticket](tickets/) commands here. Follow the
+[repository ticket conventions](../AGENTS.md#tickets).
 
 Consult [application decisions](docs/adr/) and the applicable
 [shared decisions](../docs/adr/). The v1 prototype is historical context.

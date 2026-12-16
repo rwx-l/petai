@@ -226,4 +226,4 @@ credits remain off. Report versions, the billing check and the outcome
 separately from offline results. Omit account identifiers and credentials.
 
 See the [application guidance](AGENTS.md), [decisions](docs/adr/) and
-[shared backlog](../tickets/).
+[Petai backlog](tickets/).
