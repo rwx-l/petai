@@ -2,7 +2,6 @@
 
 Run one text-only Claude conversation in a Linux terminal. Use a personal
 Claude Pro, Max or Ultra subscription with usage credits turned off.
-Live two-turn validation on a signed-in account is still pending.
 
 ## Start a session
 
