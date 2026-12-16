@@ -93,6 +93,58 @@ def answer(frame: dict[str, object]) -> None:
         log.write(message["content"] + "\n")
     assert frame["client_composed"] is True
     match scenario:
+        case "activity":
+            emit(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "model": "claude-test",
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "name": "Skill",
+                                "id": "raw-id",
+                                "input": {"skill": "test-skill", "args": "private input"},
+                            },
+                        ],
+                    },
+                }
+            )
+            emit(
+                {
+                    "type": "user",
+                    "message": {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "raw-id",
+                                "content": "private output",
+                                "is_error": True,
+                            },
+                        ],
+                    },
+                }
+            )
+            result(result="done")
+        case "filtered":
+            delta("use sk-an")
+            delta("t-synthetic")
+            emit(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "model": "claude-test",
+                        "content": [{"type": "text", "text": "use sk-ant-synthetic"}],
+                    },
+                }
+            )
+            result(
+                result="use sk-ant-synthetic",
+                usage={"input_tokens": 12, "output_tokens": 3, "private": "private diagnostic"},
+            )
+        case "fallback":
+            result(result="token=synthetic", modelUsage={"claude-test": {}})
         case "quota":
             result(is_error=True, api_error_status=429, result="private diagnostic")
         case "rejected":

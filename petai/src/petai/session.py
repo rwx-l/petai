@@ -1,6 +1,7 @@
 """One conversation in one SDK-owned Claude Code process."""
 
 import asyncio
+import re
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -16,6 +17,8 @@ from claude_agent_sdk import (
     ToolPermissionContext,
 )
 
+from petai.activity import Skill, TurnTrace
+from petai.redaction import redact
 from petai.subscription import ChatError, check_billing, subscription
 
 QUOTA = "Claude usage limit reached. Wait for your plan to reset."
@@ -75,38 +78,78 @@ async def chat() -> AsyncGenerator[Session]:
 
 
 @dataclass(frozen=True)
+class ReplyInfo:
+    model: str | None
+    usage: dict[str, int]
+
+
+def reply_info(model: str | None, result: ResultMessage) -> ReplyInfo:
+    # Never persist the whole SDK result or unrecognised provider metadata.
+    if model is None and result.model_usage is not None and len(result.model_usage) == 1:
+        model = next(iter(result.model_usage))
+    if model is not None and not re.fullmatch(r"claude-[a-zA-Z0-9_.-]{1,100}", model):
+        model = None
+    usage = {}
+    for key in (
+        "input_tokens",
+        "output_tokens",
+        "cache_read_input_tokens",
+        "cache_creation_input_tokens",
+    ):
+        count = (result.usage or {}).get(key)
+        if type(count) is int and count >= 0:
+            usage[key] = count
+    return ReplyInfo(model, usage)
+
+
+@dataclass(frozen=True)
 class Session:
     client: ClaudeSDKClient
     plan: str
 
     async def reply(
-        self, prompt: str, write: Callable[[str], None], interrupted: asyncio.Event
-    ) -> None:
+        self,
+        prompt: str,
+        write: Callable[[str], None],
+        interrupted: asyncio.Event,
+        *,
+        context: str = "",
+        skill: Skill | None = None,
+        trace: TurnTrace | None = None,
+    ) -> ReplyInfo:
         # An operator may leave the prompt idle across a billing change.
         await check_billing(self.client, self.plan)
         if interrupted.is_set():
-            return
+            return ReplyInfo(None, {})
         async with asyncio.timeout(300):
-            await self.client.query(prompt)
-            reader = asyncio.create_task(self._read(write, interrupted))
+            if skill is not None:
+                context = f"Operator-selected skill {skill.name}:\n{skill.text}\n\n" + context
+            await self.client.query(context + redact(prompt))
+            if skill is not None and trace is not None:
+                trace.supplied(skill)
+            reader = asyncio.create_task(self._read(write, interrupted, trace))
             stop = asyncio.create_task(interrupted.wait())
             try:
                 await asyncio.wait((reader, stop), return_when=asyncio.FIRST_COMPLETED)
                 if reader.done():
-                    await reader
-                else:
-                    # Drain through the result so the next turn cannot inherit this reply.
-                    async with asyncio.timeout(10):
-                        await control(self.client.interrupt())
-                        await reader
+                    return await reader
+                # Drain through the result so the next turn cannot inherit this reply.
+                async with asyncio.timeout(10):
+                    await control(self.client.interrupt())
+                    return await reader
             finally:
                 stop.cancel()
                 reader.cancel()
                 await asyncio.gather(reader, stop, return_exceptions=True)
 
-    async def _read(self, write: Callable[[str], None], interrupted: asyncio.Event) -> None:
+    async def _read(
+        self, write: Callable[[str], None], interrupted: asyncio.Event, trace: TurnTrace | None
+    ) -> ReplyInfo:
+        model = None
         streamed = False
         async for frame in self.client.receive_response():
+            if trace is not None:
+                trace.observe(frame)
             match frame:
                 case StreamEvent(
                     event={
@@ -117,24 +160,28 @@ class Session:
                 ) if not interrupted.is_set():
                     write(text)
                     streamed = True
-                case RateLimitEvent(rate_limit_info=limit):
-                    if limit.status == "rejected":
-                        raise ChatError(QUOTA)
-                    if limit.rate_limit_type == "overage" or limit.overage_status in (
-                        "allowed",
-                        "allowed_warning",
-                    ):
-                        message = "Claude reported paid usage availability. Session closed."
-                        raise ChatError(message)
+                case RateLimitEvent() as event:
+                    check_limit(event)
                 case AssistantMessage(error="rate_limit"):
                     raise ChatError(QUOTA)
                 case AssistantMessage(error=error) if error is not None:
                     message = "Claude rejected the request. Check sign-in, usage and connectivity."
                     raise ChatError(message)
+                case AssistantMessage(model=name, parent_tool_use_id=None):
+                    model = name
                 case ResultMessage() as result:
                     finish(result, streamed, write, interrupted.is_set())
-                    return
+                    return reply_info(model, result)
         raise ChatError(LOST)
+
+
+def check_limit(event: RateLimitEvent) -> None:
+    limit = event.rate_limit_info
+    if limit.status == "rejected":
+        raise ChatError(QUOTA)
+    if limit.rate_limit_type == "overage" or limit.overage_status in ("allowed", "allowed_warning"):
+        message = "Claude reported paid usage availability. Session closed."
+        raise ChatError(message)
 
 
 def finish(

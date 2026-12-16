@@ -9,11 +9,13 @@ import sys
 import termios
 import tty
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from claude_agent_sdk import ClaudeSDKError
 
-from petai.session import LOST, chat
+from petai.activity import Skill, TurnTrace, load_skill
+from petai.history import Transcript, history, new_transcript
+from petai.session import LOST, ReplyInfo, Session, chat
 from petai.subscription import ChatError
 
 
@@ -59,32 +61,98 @@ def display(text: str) -> None:
     print("".join(c for c in text if c.isprintable() or c in "\n\t"), end="", flush=True)
 
 
-async def interact() -> None:
+async def saved_reply(
+    session: Session,
+    log: Transcript,
+    turn: int,
+    prompt: str,
+    stop: asyncio.Event,
+    skill: Skill | None,
+) -> None:
+    chunks: list[str] = []
+
+    def stream(text: str) -> None:
+        display(text)
+        chunks.append(text)
+
+    log.user(turn, prompt)
+    status = "failed"
+    info = ReplyInfo(None, {})
+    try:
+        context = log.context if turn == log.last_turn + 1 else ""
+        info = await session.reply(
+            prompt, stream, stop, context=context, skill=skill, trace=TurnTrace(log, turn)
+        )
+        status = "interrupted" if stop.is_set() else "completed"
+    finally:
+        # A credential can straddle any two deltas. Filter only after joining them.
+        log.assistant(turn, "".join(chunks), status, info.model, info.usage)
+
+
+async def interact(*, save: bool, resume: str | None, skill_name: str | None) -> None:
+    skill = load_skill(skill_name) if skill_name is not None else None
     async with chat() as session:
-        while True:
-            try:
-                prompt = input("> ")
-            except EOFError:
-                return
-            if prompt.strip() == "/exit":
-                return
-            if not prompt.strip():
-                continue
-            with interrupt_key() as stop:
-                await session.reply(prompt, display, stop)
-            print("\n[interrupted]" if stop.is_set() else "")
+        with new_transcript(resume) if save else nullcontext() as log:
+            if log is not None:
+                if resume is not None:
+                    print(
+                        "Resuming in a fresh session. Your next message will include completed turns.",
+                        file=sys.stderr,
+                    )
+                print(f"Saving conversation {log.id}", file=sys.stderr)
+            await read_prompts(session, log, skill)
+
+
+async def read_prompts(session: Session, log: Transcript | None, skill: Skill | None) -> None:
+    turn = log.last_turn if log is not None else 0
+    while True:
+        try:
+            prompt = input("> ")
+        except EOFError:
+            return
+        if prompt.strip() == "/exit":
+            return
+        if not prompt.strip():
+            continue
+        with interrupt_key() as stop:
+            turn += 1
+            if log is None:
+                await session.reply(prompt, display, stop, skill=skill)
+            else:
+                await saved_reply(session, log, turn, prompt, stop, skill)
+            skill = None
+        print("\n[interrupted]" if stop.is_set() else "")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="petai")
-    parser.add_argument("command", choices=["chat"], help="Chat with Claude. Use /exit to quit.")
-    parser.parse_args()
+    commands = parser.add_subparsers(dest="command", required=True)
+    talk = commands.add_parser("chat", help="Chat with Claude. Use /exit to quit.")
+    talk.add_argument(
+        "--save",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Save a filtered transcript for this project (default on).",
+    )
+    talk.add_argument("--resume", metavar="ID", help="Include saved turns with the next prompt.")
+    talk.add_argument(
+        "--skill", metavar="NAME", help="Send one project SKILL.md with the first prompt."
+    )
+    view = commands.add_parser("history", help="List saved IDs or read one transcript offline.")
+    view.add_argument("id", nargs="?", help="Full conversation ID to print as JSON Lines.")
+    args = parser.parse_args()
+    if args.command == "chat" and args.resume is not None and not args.save:
+        parser.error("--resume writes to the original conversation. Remove --no-save.")
     # SDK diagnostics may include raw provider payloads.
     logger = logging.getLogger("claude_agent_sdk")
     logger.addHandler(logging.NullHandler())
     logger.propagate = False
     try:
-        asyncio.run(interact())
+        if args.command == "history":
+            for line in history(args.id):
+                print(line)
+        else:
+            asyncio.run(interact(save=args.save, resume=args.resume, skill_name=args.skill))
     except KeyboardInterrupt:
         return 130
     except ChatError as exc:
