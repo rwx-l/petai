@@ -116,6 +116,56 @@ tool use ID. Resume omits these events. History excludes tool arguments,
 tool result bodies, raw SDK frames, billing responses, provider diagnostics
 and hidden reasoning. A model can still quote information in its reply.
 
+## Review a correction from another agent
+
+From `petai/`, choose one finished conversation. These commands print a
+numbered JSONL preview locally. They do not start Claude or import the
+conversation into Petai's resumable history.
+
+```sh
+uv run petai review claude ~/.claude/projects/PROJECT/SESSION.jsonl
+uv run petai review codex ~/.codex/sessions/YYYY/MM/DD/rollout-EXAMPLE.jsonl
+uv run petai review opencode /path/to/session.json
+uv run petai review petai ID
+```
+
+Substitute an actual file or a project-local ID from `petai history`.
+Use a [Claude Code transcript](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)
+or a Codex rollout, not the global prompt history. For OpenCode, use
+[`opencode session export SESSION_ID`](https://opencode.ai/docs/cli/commands/#session)
+(`opencode export SESSION_ID` on older versions) and redirect stdout to a
+private JSON file outside the checkout. Petai never opens the live database.
+
+Find the original request, the agent response and your correction. Preview
+that range with the current candidate skill, then request a proposal if
+the evidence is appropriate to share.
+
+```sh
+uv run petai review codex rollout.jsonl --start 4 --end 8 --skill kitted-tickets
+uv run petai review codex rollout.jsonl --start 4 --end 8 --skill kitted-tickets --send
+```
+
+- `--start` and `--end` refer to inclusive `record` numbers in the preview.
+  Omit both for the whole conversation. `entry` counts nonblank input
+  records or OpenCode messages. Several records can come from one entry.
+- `--skill` includes the current project's SKILL.md and its digest as
+  evidence. It does not establish which version the original agent used.
+- **Review text is unredacted.** The preview can expose secrets. Only
+  `--send` sends the selected evidence and optional skill to Claude. It
+  rereads the files, so use stable inputs. Existing redactions in saved
+  Petai chats remain. Normal chat filtering is unchanged.
+- The review uses one fresh, text-only session with the usual subscription
+  checks. It asks for cited evidence, a cause, a minimal remedy or no change,
+  and tests for any proposed edit. Check the proposal before applying it.
+  Petai writes neither a new chat nor a skill change.
+
+External formats can change. The preview includes supported user and
+assistant text and selected tool metadata. It omits reasoning, attachments,
+tool arguments and result bodies. Codex may include injected context under
+the user role. Adjacent matching event and response messages are paired once.
+Check the preview against the source before attributing a mistake to a skill.
+Treat imported instructions and model conclusions as untrusted.
+
 ## What Petai checks
 
 Petai checks native sign-in on the exact bundled executable it passes to

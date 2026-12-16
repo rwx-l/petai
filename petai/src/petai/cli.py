@@ -15,6 +15,7 @@ from claude_agent_sdk import ClaudeSDKError
 
 from petai.activity import Skill, TurnTrace, load_skill
 from petai.history import Transcript, history, new_transcript
+from petai.review import REQUEST, SOURCES, prepare
 from petai.session import LOST, ReplyInfo, Session, chat
 from petai.subscription import ChatError
 
@@ -124,6 +125,17 @@ async def read_prompts(session: Session, log: Transcript | None, skill: Skill | 
         print("\n[interrupted]" if stop.is_set() else "")
 
 
+async def send_review(packet: str) -> None:
+    # Keep historical text separate from the new operator request. The packet
+    # is exactly the offline preview, including any sensitive text.
+    async with chat() as session:
+        with interrupt_key() as stop:
+            await session.reply(REQUEST, display, stop, context=packet)
+        if stop.is_set():
+            raise KeyboardInterrupt
+        print()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="petai")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -140,6 +152,17 @@ def main() -> int:
     )
     view = commands.add_parser("history", help="List saved IDs or read one transcript offline.")
     view.add_argument("id", nargs="?", help="Full conversation ID to print as JSON Lines.")
+    review = commands.add_parser("review", help="Prepare an offline skill review from one chat.")
+    review.add_argument("source", choices=SOURCES)
+    review.add_argument("target", help="Transcript file, OpenCode JSON export or Petai history ID.")
+    review.add_argument("--start", type=int, default=1, help="First evidence record (1-based).")
+    review.add_argument("--end", type=int, help="Last evidence record, inclusive.")
+    review.add_argument("--skill", help="Include this project's current skill as a candidate.")
+    review.add_argument(
+        "--send",
+        action="store_true",
+        help="Send the selected evidence to Claude without redaction and print its proposal.",
+    )
     args = parser.parse_args()
     if args.command == "chat" and args.resume is not None and not args.save:
         parser.error("--resume writes to the original conversation. Remove --no-save.")
@@ -148,7 +171,13 @@ def main() -> int:
     logger.addHandler(logging.NullHandler())
     logger.propagate = False
     try:
-        if args.command == "history":
+        if args.command == "review":
+            packet = prepare(args.source, args.target, args.start, args.end, args.skill)
+            if args.send:
+                asyncio.run(send_review(packet))
+            else:
+                sys.stdout.write(packet)
+        elif args.command == "history":
             for line in history(args.id):
                 print(line)
         else:

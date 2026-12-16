@@ -28,6 +28,11 @@ class Skill:
 
 
 def load_skill(name: str) -> Skill:
+    source = read_skill(name)
+    return Skill(source.name, source.sha256, redact(source.text))
+
+
+def read_skill(name: str) -> Skill:
     if not re.fullmatch("[a-z0-9][a-z0-9-]{0,63}", name):
         message = "Use a project skill name, not a path."
         raise ChatError(message)
@@ -48,7 +53,7 @@ def load_skill(name: str) -> Skill:
                 content = stream.read(65537)
                 if len(content) > 65536 or not content.strip():
                     raise ChatError(invalid)
-                return Skill(name, hashlib.sha256(content).hexdigest(), redact(content.decode()))
+                return Skill(name, hashlib.sha256(content).hexdigest(), content.decode())
     except (OSError, UnicodeError) as exc:
         raise ChatError(invalid) from exc
 
