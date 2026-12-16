@@ -5,8 +5,10 @@ Status: Proposed
 ## Context
 
 A maintainer wants to see why an agent revised a ticket three times.
-The useful inputs are the original request, revisions, corrections and
-outcome. Reopening the conversation with a model can spend quota and
+First compare the request, ticket revisions and review comments. If they
+show that a dependency changed between drafts, the revisions may be
+justified. Read the conversation when the timing or reason is still unclear.
+Reopening the conversation with a model can spend quota and
 introduce new answers. It cannot recover missing historical evidence.
 
 [Claude Code sessions](https://code.claude.com/docs/en/sessions) expose

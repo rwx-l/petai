@@ -1,51 +1,63 @@
 # Skills Tailor decisions
 
-Skills Tailor helps Agent Kit maintainers decide whether a change to
-reusable guidance would improve future work. **Start with one selected
-correction and one contrasting case.** A reviewer should be able to
-explain the recommendation, the evidence behind it and what would
-change their mind without running an optimiser.
+**What should the agent have done differently, why did it fail to do so,
+and what is the smallest persistent change that prevents recurrence?**
 
-Check the status in each record. “Now” means useful for a manual review
-today. It does not imply shipped functionality or approval to process
-private conversations. “Later” names a reason to revisit the choice.
-“Runtime” means the host owns the capability and Tailor may use its evidence.
+Start with [0004 · Reconstruct the decision](0004-attribute-skill-behaviour.md)
+and [0007 · Prevent recurrence](0007-prevent-recurrence.md). The outcome
+of a review is an explanation and a justified remedy. A skill edit is
+one possible remedy. When the cause is uncertain, say what evidence
+would resolve it. When the requirement changed later, update the work
+without inventing an earlier failure.
 
-## Choose the decision by the question
+## What a useful finding looks like
 
-| Maintainer's question | Decision | Now | Later or elsewhere |
+Consider a hypothetical review of an agent's proposal to build a
+simulator before connecting a real service.
+
+| Question | Finding |
+| --- | --- |
+| What should have happened? | The operator asked for a usable integration in the first milestone. The agent should have included a real exchange or identified the unmet prerequisite. Its proposal treated simulated output as sufficient. |
+| Why did it happen? | Suppose the planning rule required a usable milestone, but the ticket template marked integration complete on a passing test double. The template gave the agent a conflicting completion criterion. Check the actual template revision and generated ticket before attributing the failure to it. |
+| What would prevent a repeat? | Give the template separate fields for simulated and live verification. A second general reminder would leave the conflicting criterion in place. |
+| What would change the recommendation? | If the template already separated the checks, investigate why they were collapsed in the report. If live access was unavailable, preserve the simulation and mark the live check outstanding. |
+| How would we verify it? | Try one task with authorised access and one without. Only the former can claim verified integration. Until observed, this is a proposed remedy. |
+
+The [verified CLI ticket](../../../tickets/closed/t001.md) illustrates the
+distinction between simulated and live evidence. The example above makes
+no claim about the cause of any earlier Petai planning decision.
+
+## Which features earn a place?
+
+Use a capability when it changes the explanation, the choice of remedy
+or the evidence that the remedy worked. The linked records describe
+requirements, trade-offs and when to revisit each choice. “Now” means
+useful during a manual review, regardless of implementation status.
+
+| Question | Useful now | Worth adding when | Decision |
 | --- | --- | --- | --- |
-| Do installed skills need an optimiser? | [0001 · Offline evaluation](0001-offline-skill-evaluation.md) | Try the reported and contrasting cases. | Trial SkillOpt only when manual comparisons become a bottleneck. |
-| How do I inspect yesterday's correction? | [0002 · History access](0002-read-selected-history.md) | Read a selected transcript or excerpt with its project and turn boundaries. | Add paginated readers or an index for recurring searches. |
-| Can I use a saved client session? | [0003 · Consent and filtering](0003-control-history-use.md) | Establish permitted scope and destination. Prefer synthetic examples. | Consider revocable standing permission if selection becomes costly. |
-| Was a skill responsible? | [0004 · Attribution](0004-attribute-skill-behaviour.md) | Check revisions, instructions, outcome and missing evidence. | Add telemetry only when it resolves a disputed cause. |
-| Is this local knowledge or a reusable lesson? | [0005 · Consolidation](0005-review-before-consolidation.md) | Classify one case and compare independent evidence where available. | Automate selection and consolidation when the backlog warrants the cost. |
-| Can we shorten or retire a rule? | [0006 · Controlled comparisons](0006-compare-skill-revisions.md) | Change one instruction and check both cases. | Repeat across models or long sessions when behaviour differs. |
+| What could the agent have known? | Original request, effective project instructions, ticket and ADR history, selected turns | A missing correction changes the conclusion. Read a structured export or page through older turns. | [0002 · History](0002-read-selected-history.md) |
+| What evidence may we inspect? | Project and session selection, filtering and explicit scope | Sensitive material blocks review. Reproduce with synthetic inputs or inspect a permitted excerpt locally. | [0003 · Data use](0003-control-history-use.md) |
+| Where did the behaviour diverge? | Actual skill revision, tool result, interruptions and context boundaries | Compaction, a retry or a permission denial could explain the difference. Capture the specific missing signal. | [0004 · Diagnosis](0004-attribute-skill-behaviour.md) |
+| Which change would reach the failure? | Compare a local correction, project decision, installation, template, automated check and shared instruction | Multiple faults survive a single remedy. Justify each intervention separately. | [0007 · Prevention](0007-prevent-recurrence.md) |
+| Does this recur independently? | Check shared history, contradictory examples and scope | Repeated manual reviews miss patterns. Consider a rebuildable index, extraction and consolidation with permission and quota controls. | [0005 · Recurrence](0005-review-before-consolidation.md) |
+| Did a guidance change help? | Revisit the original case and one that should stay unchanged | A result depends on old context or a particular model. Compare isolated runs. | [0006 · Comparisons](0006-compare-skill-revisions.md) |
+| Would automated wording changes help? | Keep SkillOpt optional. A better score cannot tell us why the original incident occurred. | Reusable wording is the demonstrated problem and enough independent cases exist to evaluate alternatives. | [0001 · Offline evaluation](0001-offline-skill-evaluation.md) |
 
-## Find a capability from the product comparison
+## How the product comparison informs the decisions
 
-| Product example | Useful now | Later | Runtime responsibility |
-| --- | --- | --- | --- |
-| Claude Code | Project history, JSONL transcripts, project instructions, corrections and tool outcomes | Compare branches or checkpoints when an error depends on prior state | Automatic saving, streaming, resume and auto memory |
-| Codex | Inspect turns without resuming. Separate memory use from contribution. Distinguish request attempts from outcomes. | Paginated reads, extraction and consolidation models, idle and quota controls, local models | Thread lifecycle, archive, revert and execution |
-| OpenCode | Reviewed JSON exports, project scope and filtering at input and model boundaries | A rebuildable SQLite index in Tailor, provider comparisons, controlled compaction experiments | Database ownership, import into live sessions, provider switching, plugin and server hosting |
+- **Claude Code.** Project instructions and saved turns help reconstruct
+  what the agent saw. Streaming, resume, branching, checkpoints and auto
+  memory matter when they change what was visible or recoverable.
+- **Codex.** Stored thread inspection, per-request events and independent
+  memory controls help distinguish missing context from a missed step.
+  Extraction and consolidation controls become useful at greater volume.
+- **OpenCode.** Filtered exports and prompt hooks help minimise sensitive
+  evidence. Compaction settings and model switching can explain different
+  outcomes on apparently identical tasks.
 
-Product examples illustrate design choices. The individual records link
-to upstream documentation. A capability can be useful to the operator
-even when implementing it inside Tailor would yield no additional evidence.
-
-## Worked example
-
-An agent puts a simulator ahead of a usable integration. The operator
-asks for real chat first. Inspect the original request and the correction.
-If the requirement first appeared in the correction, record a decision
-change. If it was already explicit, check the skill revision supplied at
-the time. If a clear rule was ignored, investigate execution. If a careful
-reader could still count simulation as a working integration, propose a
-clarification and test the case where real access is unavailable.
-
-The [verified CLI ticket](../../../tickets/closed/t001.md) supplies an
-example of an observable outcome. The [logging](https://github.com/rwx-l/petai/pull/20)
-and [project history](https://github.com/rwx-l/petai/pull/21) proposals
-illustrate possible evidence sources. None is a prerequisite for reviewing
-a user-supplied example.
+The runtime owns recording, session management and execution. Tailor can
+use evidence from those features without implementing a second runtime.
+The [logging](https://github.com/rwx-l/petai/pull/20) and [project history](https://github.com/rwx-l/petai/pull/21)
+proposals illustrate available signals and gaps. A review can also start
+from a user correction and a repository diff alone.

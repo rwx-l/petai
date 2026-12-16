@@ -16,6 +16,10 @@ with or without one.
 
 ## Decision
 
+Use this comparison when the [proposed remedy](0007-prevent-recurrence.md)
+changes guidance. A reproducible code defect is better checked by a
+test of that defect. A project decision needs confirmation of scope.
+
 Start with a reviewed, non-sensitive example and a contrasting case. Set
 the expected outcome before editing. Hold the starting context constant
 and vary one instruction at a time. Compare the current text with a shorter
@@ -51,6 +55,11 @@ a newer model can infer them. If both meet the same observable outcome
 with one short instruction, keep that shared version. If only one model
 fails, investigate its tooling and context before adding a lasting variant.
 The cost is maintaining examples and rerunning them as conditions change.
+
+Compare against the predicted behaviour at the original decision point.
+If an agent gets a higher overall score but still declares a simulated
+integration live, the remedy failed. If both versions succeed for a
+reason unrelated to the changed instruction, the result is inconclusive.
 
 Prefer exported outcomes while reviewers can run the cases themselves.
 If repeated setup differences invalidate comparisons, consider a runner

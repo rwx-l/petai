@@ -21,22 +21,28 @@ Neither product's defaults establish the right thresholds for Agent Kit.
 Use two reasoning steps. A maintainer can perform both during one review.
 Separate model calls, a scheduler and a permanent memory store are optional.
 
-1. **Extract from one case.** Capture the problem or verified success,
-   supporting turns, relevant version, counterevidence and uncertainty
-   under the [attribution rules](0004-attribute-skill-behaviour.md).
+1. **Extract from one case.** Identify the expected and actual actions,
+   evidence for the cause, unresolved alternatives and a possible remedy.
+   Keep the [diagnosis](0004-attribute-skill-behaviour.md)
+   separate from evidence that a proposed remedy works.
 2. **Consolidate when warranted.** Compare independent cases. Collapse
    shared fork history, retries and repeated exports. Keep conflicting
    examples visible. Ask what conditions explain the difference before
-   generalising. A decisive counterexample can stand on its own.
+   generalising. Group by the cause and the point where a change could
+   prevent recurrence. Ten missing tests could include nine permission
+   denials and one missing instruction. A decisive counterexample can
+   stand on its own.
 
 | Example | Destination | Reason |
 | --- | --- | --- |
 | The team chooses Alembic | Project guidance or a project ADR if warranted | A different project may use another migration tool. |
-| Upgrade plans repeatedly cover only empty databases | Candidate skill edit and a contrasting case | Testing upgrades with existing data transfers across tools. |
+| The reusable procedure treats a fresh install as proof of upgrade safety | Candidate skill edit and a contrasting case | The same reasoning error can affect several migration tools. |
 | An obsolete skill copy explains the failure | Installation or discovery fix | Editing the current source cannot refresh another checkout. |
 | Every ticket needs a unique ID | Deterministic check in work tooling | An exact invariant need not depend on model recall. |
 | An agent finds a faster reliable verification method | Reviewed example or proposed skill change | Preserve the conditions and repeat the check before recommending it. |
 
+Use the [smallest effective remedy](0007-prevent-recurrence.md) for each
+cause. If independent projects need different fixes, retain that distinction.
 Keep automatic memory writes and automatic publication out of Tailor.
 A project note may help one team. Shared changes still require source
 review under [Agent Kit guidance](../../AGENTS.md).

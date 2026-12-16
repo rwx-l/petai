@@ -16,8 +16,9 @@ distinction also matters when measuring whether a skill helps.
 
 ## Decision
 
-Begin with a local review of material the operator selects for that
-purpose. Do not infer consent from automatic saving, resuming a chat,
+Identify the contested decision and the minimum evidence that could
+resolve it. Begin with a local review of material the operator selects.
+Do not infer consent from automatic saving, resuming a chat,
 access to a repository or permission to use a model for the original task.
 Keep the following choices independent.
 

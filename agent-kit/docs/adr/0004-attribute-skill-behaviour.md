@@ -1,4 +1,4 @@
-# ADR-0004: Require evidence before attributing an outcome to a skill
+# ADR-0004: Reconstruct the decision before explaining the failure
 
 Status: Proposed
 
@@ -16,10 +16,45 @@ limited tool metadata. These inputs have different evidentiary value.
 
 ## Decision
 
-For each finding, separate **observed facts**, **possible explanations**
-and **missing evidence**. Link the finding to the permitted source and turn,
-the behaviour expected at that time, the observed outcome and a way to
-challenge the explanation. Use a smaller claim when evidence is missing.
+Reconstruct the earliest consequential choice the agent could reasonably
+have made differently. Keep the diagnosis independent of any proposed
+fix. A later correction tells us where to look. It does not establish
+what the agent knew at the time.
+
+### What should have happened?
+
+Identify the actual action, its consequence and the expected alternative.
+Ground that alternative in the original goal, accepted decisions, facts
+available then and authority to act. Include information an agent could
+reasonably have checked. Separate evidence that arrived later. If several
+actions would have satisfied the goal, explain why the observed one fell
+short before calling it a failure.
+
+For example, without authorised access an agent could not verify a live
+integration. It could still have distinguished a successful simulation
+from an unverified live outcome. Investigate the claim it made
+and the evidence available for that claim.
+
+### Why did the agent take that path?
+
+Trace the decision from the request through available guidance, actual
+context, action, result and report. Find where those diverged. For each
+plausible explanation, identify evidence for it and an observation that
+would rule it out. Do not infer private reasoning from an answer.
+
+Ask whether an agent following the applicable guidance with the same
+inputs and permissions could reasonably have made the same mistake.
+If so, identify the ambiguity, conflict or missing constraint. If the
+guidance was sufficient, check whether it was found, supplied, retained
+and executable. A clear rule that was ignored establishes a missed step.
+It does not explain why the step was missed.
+
+### Which evidence would distinguish the explanations?
+
+Use only [permitted material](0003-control-history-use.md). A ticket diff,
+an earlier decision, a review comment or a test result may settle the
+question without a transcript. Collect more only when the answer would
+change the diagnosis or the remedy.
 
 | Signal | What it provides and what it needs | Example and limit |
 | --- | --- | --- |
@@ -33,17 +68,16 @@ challenge the explanation. Use a smaller claim when evidence is missing.
 
 ## Consequences
 
-Use the smallest remedy the evidence supports. Refresh a stale copy, fix
-discovery, correct an execution error, or keep a decision with its project.
-Propose a shared change when an agent could reasonably follow the available
-guidance and still fail, or when a verified technique transfers. Otherwise
-state what observation would resolve the uncertainty.
+Report the expected and actual actions, the supporting evidence, the
+best-supported explanation and any unresolved alternatives. Distinguish
+a demonstrated cause from a hypothesis. If the cause is unknown, name
+the smallest missing observation that could resolve it. Then evaluate
+[how to prevent recurrence](0007-prevent-recurrence.md).
 
-Consider a user who interrupts a plan for nine tickets. A reviewer could
-report that the agent proposed scheduling before a usable chat and that
-the user then requested chat first. If the skill revision is unknown,
-look up the guidance in effect at the time. More transcripts with the
-same missing field cannot establish which revision failed.
+For instance, an agent may correctly report that an upgrade check was
+denied. The check remains outstanding, but the agent made no false
+claim. If the agent reported success after the denial, the access
+restriction explains the missing test. It cannot justify the report.
 
 [Claude project instructions](https://code.claude.com/docs/en/memory),
 [Codex instruction discovery](https://developers.openai.com/codex/guides/agents-md)
