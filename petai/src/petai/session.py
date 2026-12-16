@@ -17,6 +17,7 @@ from claude_agent_sdk import (
     ToolPermissionContext,
 )
 
+from petai.activity import Skill, TurnTrace
 from petai.redaction import redact
 from petai.subscription import ChatError, check_billing, subscription
 
@@ -107,15 +108,26 @@ class Session:
     plan: str
 
     async def reply(
-        self, prompt: str, write: Callable[[str], None], interrupted: asyncio.Event
+        self,
+        prompt: str,
+        write: Callable[[str], None],
+        interrupted: asyncio.Event,
+        *,
+        context: str = "",
+        skill: Skill | None = None,
+        trace: TurnTrace | None = None,
     ) -> ReplyInfo:
         # An operator may leave the prompt idle across a billing change.
         await check_billing(self.client, self.plan)
         if interrupted.is_set():
             return ReplyInfo(None, {})
         async with asyncio.timeout(300):
-            await self.client.query(redact(prompt))
-            reader = asyncio.create_task(self._read(write, interrupted))
+            if skill is not None:
+                context = f"Operator-selected skill {skill.name}:\n{skill.text}\n\n" + context
+            await self.client.query(context + redact(prompt))
+            if skill is not None and trace is not None:
+                trace.supplied(skill)
+            reader = asyncio.create_task(self._read(write, interrupted, trace))
             stop = asyncio.create_task(interrupted.wait())
             try:
                 await asyncio.wait((reader, stop), return_when=asyncio.FIRST_COMPLETED)
@@ -130,10 +142,14 @@ class Session:
                 reader.cancel()
                 await asyncio.gather(reader, stop, return_exceptions=True)
 
-    async def _read(self, write: Callable[[str], None], interrupted: asyncio.Event) -> ReplyInfo:
+    async def _read(
+        self, write: Callable[[str], None], interrupted: asyncio.Event, trace: TurnTrace | None
+    ) -> ReplyInfo:
         model = None
         streamed = False
         async for frame in self.client.receive_response():
+            if trace is not None:
+                trace.observe(frame)
             match frame:
                 case StreamEvent(
                     event={
@@ -144,15 +160,8 @@ class Session:
                 ) if not interrupted.is_set():
                     write(text)
                     streamed = True
-                case RateLimitEvent(rate_limit_info=limit):
-                    if limit.status == "rejected":
-                        raise ChatError(QUOTA)
-                    if limit.rate_limit_type == "overage" or limit.overage_status in (
-                        "allowed",
-                        "allowed_warning",
-                    ):
-                        message = "Claude reported paid usage availability. Session closed."
-                        raise ChatError(message)
+                case RateLimitEvent() as event:
+                    check_limit(event)
                 case AssistantMessage(error="rate_limit"):
                     raise ChatError(QUOTA)
                 case AssistantMessage(error=error) if error is not None:
@@ -164,6 +173,15 @@ class Session:
                     finish(result, streamed, write, interrupted.is_set())
                     return reply_info(model, result)
         raise ChatError(LOST)
+
+
+def check_limit(event: RateLimitEvent) -> None:
+    limit = event.rate_limit_info
+    if limit.status == "rejected":
+        raise ChatError(QUOTA)
+    if limit.rate_limit_type == "overage" or limit.overage_status in ("allowed", "allowed_warning"):
+        message = "Claude reported paid usage availability. Session closed."
+        raise ChatError(message)
 
 
 def finish(

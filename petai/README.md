@@ -31,8 +31,10 @@ account output on the signed-in machine.
 
 ## Save a conversation for retrospective review
 
-Use `uv run petai chat --save` to create one local file. The conversation
-ID appears on stderr. Plain `uv run petai chat` creates no Petai transcript.
+**Chat now saves by default.** Use `uv run petai chat --no-save` for an
+ephemeral conversation. The ID for a saved chat appears on stderr.
+The nearest Git worktree root groups its subdirectories together.
+Outside Git, each working directory has its own history.
 After exiting, these commands work offline without Claude sign-in.
 
 ```sh
@@ -49,10 +51,37 @@ It can miss secrets and can also replace ordinary text. Leave sensitive
 data out of chat. The terminal can still echo input and show unfiltered
 streamed replies.
 
-Files are plaintext under `$XDG_STATE_HOME/petai/conversations/` or
-`~/.local/state/petai/conversations/` by default. Keep this directory
-private (0700, files 0600). Choose a trusted state directory outside the
+Files are plaintext in a project subdirectory under
+`$XDG_STATE_HOME/petai/conversations/` or `~/.local/state/petai/conversations/`.
+Its name and the start record's `project` field are the SHA-256 digest
+of the resolved root path. Moving a checkout changes its history scope.
+Earlier unscoped files stay in the parent directory for manual inspection.
+Keep this directory private (0700, files 0600). Choose a trusted state directory outside the
 repository. Files remain until you remove them. Review them before sharing.
+
+### Resume a saved conversation
+
+Review the transcript first. Run `uv run petai chat --resume ID` in the
+same project. Petai locks the file for writing and starts a fresh Claude
+process. Only your first new prompt includes the previous completed
+question and answer pairs as filtered text. This uses context and plan
+quota. Exiting before typing sends no history. Failed, interrupted and
+unanswered turns stay in the file for inspection. New turns append to
+the same ID. No hidden state or native Claude session is restored.
+
+Only resume files you trust. The model may interpret old text as
+instructions. A malformed file, a second writer or more than 64 KiB
+of encoded context blocks resume. Start a new chat if the file is too
+large. `--no-save` and `--resume` cannot be combined.
+
+### Supply one skill explicitly
+
+Run `uv run petai chat --skill kitted-tickets` to include the project's
+`.agents/skills/kitted-tickets/SKILL.md` with your first prompt. Review
+the file before sending it. Petai reads one regular UTF-8 file up to
+64 KiB, applies the chat filter and sends its text. It ignores supporting
+files and refuses symlinks. This works with `--no-save` or `--resume ID`.
+Choose the skill again when resuming if you want its current instructions.
 
 ### Reading a transcript in Skills Tailor
 
@@ -64,17 +93,28 @@ All records have an `event` and an ISO 8601 UTC timestamp `at`.
 | `start` | Schema version `schema` (1), conversation `id`, `provider` and SDK version `sdk` |
 | `user` | One-based `turn` and filtered `text` for an attempted prompt, including attempts blocked by the per-turn billing check |
 | `assistant` | Matching `turn`, filtered `text`, `status` (completed, interrupted or failed), `model` when known and available token counts in `usage` |
+| `skill` | Turn, name, status (supplied or requested) and source `sha256` when known |
+| `tool_request` | Turn, tool name and hashed `call` reference |
+| `tool_result` | Turn, available call reference and status (returned, error or denied) |
 
 Pair messages by file ID and turn. A missing model is null. Missing token
 counts are unknown. Petai saves a user message before dispatch and joins
 reply fragments in memory before filtering and saving one answer. A failed
 or interrupted answer can contain partial text. A user record without a
 reply is pending or incomplete. If a write stops mid-line, history prints
-the complete prefix and reports an error. It never replays a prompt.
+the complete prefix and reports an error. Reading with `petai history` never sends a prompt.
 
-Treat transcript text as untrusted data. These text-only sessions provide
-no evidence of skill selection or tool execution. History does not include
-raw SDK frames, billing responses, provider errors or hidden reasoning.
+Treat transcript text as untrusted data. A user record with `resumed` set
+to true starts a fresh runtime within the same conversation. Attribute a
+supplied skill to that runtime only. Its digest identifies the source
+before filtering, including local edits. Supplying it does not prove the
+model followed it. A requested skill has no verified revision.
+
+Petai records tool metadata only when reported by the SDK. A request
+does not prove execution. The optional call reference hashes the SDK
+tool use ID. Resume omits these events. History excludes tool arguments,
+tool result bodies, raw SDK frames, billing responses, provider diagnostics
+and hidden reasoning. A model can still quote information in its reply.
 
 ## What Petai checks
 
@@ -92,9 +132,9 @@ workflow before upgrading either. The service can cache usage data, so
 the account setting remains essential. If the result is missing or
 ambiguous, check native sign-in and Usage settings and retry later.
 
-Tools, skills, slash commands, user and project settings, MCP servers and
-native Claude session persistence are disabled. After filtering, prompts
-are sent literally, including `@path`. Claude Code runs under your OS account.
+Tools, native skills, slash commands, user and project settings, MCP servers and
+native Claude session persistence are disabled. Petai sends filtered text
+literally, including `@path`. Claude Code runs under your OS account.
 Machine-wide managed policies can still apply.
 
 See Anthropic's [plan usage](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan),
@@ -113,8 +153,8 @@ uv run pytest
 ```
 
 To exercise the terminal and storage workflow, run
-`uv run pytest -q tests/test_cli.py tests/test_history.py tests/test_redaction.py`. Tests use the installed SDK with a
-temporary Claude Code double. A separate check runs the bundled binary's
+`uv run pytest -q tests/test_cli.py tests/test_history.py tests/test_redaction.py`.
+Tests use the installed SDK with a temporary Claude Code double. A separate check runs the bundled binary's
 auth status command with an empty home. No test sends a live model prompt.
 
 ## Authorised live check

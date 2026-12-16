@@ -4,6 +4,7 @@ Setup: create real directories and inspect bytes while the writer is open.
 Not tested here: filesystem durability after loss of power or provider output.
 """
 
+import hashlib
 import json
 import stat
 from datetime import UTC, datetime
@@ -29,7 +30,12 @@ def test_transcript(isolated: Path) -> None:
         log.user(1, "first [[private:example]]")
         log.assistant(1, "two\nlines\x1b", "completed", None, {})
         # The file and directory grant no permissions to other users.
-        path = isolated / ".local/state/petai/conversations" / f"{log.id}.jsonl"
+        path = (
+            isolated
+            / ".local/state/petai/conversations"
+            / hashlib.sha256(bytes(isolated)).hexdigest()
+            / f"{log.id}.jsonl"
+        )
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert "example" not in path.read_text()
@@ -54,7 +60,12 @@ def test_incomplete_tail(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("XDG_STATE_HOME", str(isolated / "state"))
     with new_transcript() as log:
         log.user(1, "question")
-    path = isolated / "state/petai/conversations" / f"{log.id}.jsonl"
+    path = (
+        isolated
+        / "state/petai/conversations"
+        / hashlib.sha256(bytes(isolated)).hexdigest()
+        / f"{log.id}.jsonl"
+    )
     with path.open("a") as stream:
         stream.write('{"event":')
     rows = history(log.id)
@@ -85,3 +96,67 @@ def test_untrusted_paths(isolated: Path) -> None:
     with pytest.raises(ChatError, match="storage"):
         list(history(log.id))
     assert list(history(None)) == []
+
+
+def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """History follows a worktree, including linked worktrees with a .git file.
+
+    Why: a different project must not be offered the operator's earlier conversation.
+    How: create two worktrees, open a log from a subdirectory and then change roots.
+    Covers: sharing within one root and rejecting a known ID from another project.
+    Not covered: moving the worktree or replacing the directory at the same path.
+    """
+    (isolated / ".git").mkdir()
+    with new_transcript() as log:
+        log.user(1, "first project")
+    subdir = isolated / "app"
+    subdir.mkdir()
+    monkeypatch.chdir(subdir)
+    assert list(history(None)) == [log.id]
+    (subdir / ".git").touch()
+    with new_transcript() as other:
+        assert list(history(None)) == [other.id]
+        with pytest.raises(ChatError, match="storage"):
+            list(history(log.id))
+
+
+def test_single_writer(isolated: Path) -> None:
+    """A second writer is refused while readers can inspect the same log.
+
+    Why: two sessions appending turn numbers would corrupt later replay.
+    How: try reopening an active chat, then reopen after the first close.
+    Covers: writer exclusion, concurrent reads and release at close.
+    Not covered: storage without local flock support.
+    """
+    with new_transcript() as log:
+        with pytest.raises(ChatError, match="already open"), new_transcript(log.id):
+            pytest.fail("concurrent writer")
+        assert len(list(history(log.id))) == 1
+    with new_transcript(log.id) as resumed:
+        assert resumed.id == log.id
+
+
+@pytest.mark.parametrize("damage", ["truncated", "wrong-project", "wrong-turn", "oversize"])
+def test_refuse_bad_history(damage: str, isolated: Path) -> None:
+    """Invalid or oversized context is rejected without writing anything.
+
+    Why: resumption must never silently invent continuity or repair a file in place.
+    How: damage a real transcript or exceed the context bound.
+    Covers: project identity, format, numbering, size and unchanged bytes.
+    Not covered: deliberate tampering by a user able to rewrite valid messages.
+    """
+    with new_transcript() as log:
+        log.user(1, "x" * 65536 if damage == "oversize" else "one")
+        log.assistant(1, "reply", "completed", None, {})
+    path = directory() / f"{log.id}.jsonl"
+    text = path.read_text()
+    if damage == "truncated":
+        text = text[:-1]
+    elif damage == "wrong-project":
+        text = text.replace('"project": "', '"project": "other')
+    elif damage == "wrong-turn":
+        text = text.replace('"turn": 1', '"turn": 2')
+    path.write_text(text)
+    with pytest.raises(ChatError), new_transcript(log.id):
+        pytest.fail("invalid transcript accepted")
+    assert path.read_text() == text

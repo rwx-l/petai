@@ -93,6 +93,40 @@ def answer(frame: dict[str, object]) -> None:
         log.write(message["content"] + "\n")
     assert frame["client_composed"] is True
     match scenario:
+        case "activity":
+            emit(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "model": "claude-test",
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "name": "Skill",
+                                "id": "raw-id",
+                                "input": {"skill": "test-skill", "args": "private input"},
+                            },
+                        ],
+                    },
+                }
+            )
+            emit(
+                {
+                    "type": "user",
+                    "message": {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "raw-id",
+                                "content": "private output",
+                                "is_error": True,
+                            },
+                        ],
+                    },
+                }
+            )
+            result(result="done")
         case "filtered":
             delta("use sk-an")
             delta("t-synthetic")
