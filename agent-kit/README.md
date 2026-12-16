@@ -5,6 +5,30 @@ a `SKILL.md` and any assets it needs. Petai uses these files directly.
 The links in [Claude Code's directory](../.claude/skills/) resolve to
 the same files.
 
+## Skills Tailor
+
+Use [kitted-skills-tailor](../.agents/skills/kitted-skills-tailor/SKILL.md)
+to review a correction from one saved conversation. The companion CLI runs
+offline on Linux with Python 3.15 and has no runtime dependencies. From
+the repository root, install it with `uv tool install ./agent-kit`. Then run
+it from the project whose skills you want to review.
+
+```sh
+skills-tailor claude session.jsonl
+skills-tailor codex rollout.jsonl --start 2 --end 4 --skill kitted-tickets
+skills-tailor opencode session.json
+skills-tailor petai conversation.jsonl
+```
+
+Supply a Claude Code session transcript, a Codex rollout, an OpenCode
+session export or a saved Petai transcript file. The first line of output
+describes the review. Each subsequent line has a one-based `record` number.
+Use `--start` and `--end` to include a correction and its context. The
+optional `--skill` adds the current project's skill text and SHA-256 digest.
+The preview preserves literal text and prints to stdout. Review the excerpt
+before sharing it. Petai also accepts a private history ID and can
+[send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
+
 ## Working here
 
 Read the [authoring guidance](AGENTS.md). When adding a skill, give its
