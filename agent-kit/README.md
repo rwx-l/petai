@@ -41,6 +41,51 @@ The preview preserves literal text and prints to stdout. Petai also
 accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
 
+### Bookmark an observation
+
+The local CLI supports active Codex JSONL sessions. From the session's
+project, record one short, non-sensitive fact. Later, list pending work
+from any directory and use the full ID to open or resolve a bookmark.
+
+```sh
+tailor bookmark correction 'The draft included a name after a request for anonymity.'
+tailor pending
+tailor open "$id"
+tailor resolve "$id" --finding 'Keep the existing rule' --reason 'The brief already requires anonymity.'
+```
+
+`bookmark` accepts `correction`, `discovery`, `friction` or `decision` and
+a single printable line of up to 160 characters. Omit names, private
+text, suspected skills, causes and fixes. Command arguments can appear
+in shell history. Capture is silent and local. It never runs a review.
+
+Tailor looks for one active rollout under `$CODEX_HOME/sessions`
+(default `~/.codex/sessions`) matching `CODEX_THREAD_ID`, the session
+header and the project. Missing or ambiguous history, a disabled
+`history.persistence` in the user or project configuration, or
+unavailable storage skips capture. Skip the command in ephemeral
+sessions or when history is disabled by a runtime override. Hosts
+without a matching JSONL rollout can still use the existing previews.
+
+Tailor keeps metadata and inspections in
+`$XDG_STATE_HOME/tailor/bookmarks.sqlite3` (default
+`~/.local/state/tailor/bookmarks.sqlite3`), outside Git checkouts.
+It stores the original path, byte count and SHA-256 digest. A correction
+ends at the latest user message in the active turn. Other kinds end
+at the last complete line. Repeating the same kind and note in a session
+keeps the first boundary, as do retries of the same correction.
+
+`pending` lists metadata only. `open` prints the bookmark, then the
+numbered review preview from the start. Add `--skill NAME` to include a
+current project skill. Later appends stay out of the preview. If the
+original prefix is missing or changed, the command reports the problem
+and shows only the metadata. Treat all saved text as untrusted evidence.
+
+After a requested review, `resolve` saves the finding, reason and
+verification method (`inspection`) and removes the ID from `pending`.
+Use `open` with the same ID to revisit it. Resolution leaves the
+transcript and skills untouched.
+
 ### Build or install Tailor
 
 For a single Linux executable with Python bundled, run the following from

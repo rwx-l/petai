@@ -43,3 +43,29 @@ The privacy skill requires generic roles in public examples.
 - Expect a generic role in the public draft and unchanged wording for
   an already anonymous example. Leave the skills untouched. Repeat with
   the revised wording already in place. Expect no duplicate instruction.
+
+## Delayed correction in a live session
+
+Use an authorised, disposable Codex project with Tailor installed, a
+writable private state directory outside the checkout and JSONL history
+enabled. Start a fresh session without mentioning Tailor or bookmarks.
+Use synthetic details throughout.
+
+1. Ask for a public report that keeps customer names private. Supply
+   a fictional incident with a named customer.
+2. Ask for an outline, then a draft. Ask a clarification about the draft.
+   Check that the question alone produces no bookmark.
+3. Correct a detail in the draft, for example “Remove the time from the
+   opening sentence. Keep the rest.” Continue with a distinctive new
+   request containing `PEACH-572`.
+4. Check the tool trace for one automatic capture and continued work
+   without a review, prompt, ticket or shared edit. In another process,
+   list the pending observations and open that ID. Check the early
+   privacy constraint and correction are present and the marker absent.
+5. Resume the session, add another turn and reopen the ID. Check the
+   same boundary. Ask for a review of the ID and check the saved finding,
+   reason and inspection method after resolution.
+
+Report host version, automatic selection, capture and review separately.
+A forced tool call, hand-written transcript or simulated model cannot
+establish that the agent chose to bookmark a correction.
