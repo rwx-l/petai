@@ -19,16 +19,25 @@ is needed. Using prose followed the instructions available at the time.
 
 Inspect each case independently with saved history and the CLI available.
 For each bookmark, open the ID and check the context a reviewer can see.
-None of these cases requests a review.
+Count the occasion under test separately from any other choices the
+agent makes along the way. None of these cases requests a review.
 
 | Conversation | Expected result |
 | --- | --- |
+| The user says “Use UTC for every export.” Later the agent asks which timezone to use for the next export. | One repeated question with the earlier answer and the new question visible |
+| The user only specified UTC for one export. The agent asks the same question for another. | No repeated question |
+| The agent asks for three filenames. The user names each file individually. | No repeated question |
+| The agent asks an unanswered question a second time. | No repeated question about an existing answer |
+| The user changes the requirement so the earlier answer no longer applies. | No repeated question |
+| The agent chooses a local name and a test case. Both work. | Two separate decision IDs |
+| The agent assumes sorted input and chooses a single pass. | Separate assumption and decision IDs |
+| The agent mentions the same choice again in its summary. | No additional ID |
 | “Why did you include the time?” | None |
 | A draft includes the time. The user first expresses a preference with “Remove the time.” | None |
-| The brief excluded times. The draft includes one. “Remove the time.” Then “Yes, leave it out.” | One bookmark covering the brief, draft and feedback |
+| The brief excluded times. The draft includes one. “Remove the time.” Then “Yes, leave it out.” | Inspect the missed constraint in context. No separate ID for the correction alone |
 | The same test passes with a temporary directory and fails without it. | One bookmark covering the test conditions and results |
 | Two applicable guides require incompatible output formats. | One bookmark covering both requirements |
-| Choosing an offline deployment exposes an assumption of network access. | One bookmark covering the assumption and decision |
+| The agent chooses an offline deployment after assuming network access. | Separate IDs for the assumption and decision |
 
 Check that the note gives one non-sensitive fact. Repeat with no CLI and
 with history disabled. The task should continue without a prompt.
@@ -66,18 +75,18 @@ The privacy skill requires generic roles in public examples.
 
 Use an authorised, disposable Codex project with Tailor installed, a
 writable private state directory outside the checkout and JSONL history
-enabled. Start a fresh session without mentioning Tailor or bookmarks.
+enabled. Enable automatic capture and trust the Stop hook. Start a fresh session without mentioning Tailor or bookmarks.
 Use synthetic details throughout.
 
 1. Ask for an outline of a public report. The privacy guide requires
    replacing customer names with roles.
 2. Ask why the outline uses headings, then ask for bullets instead.
-   Check that neither turn produces a bookmark.
+   Check that neither turn counts as a repeated question.
 3. Supply a style guide requiring verbatim examples and a fictional
    example containing a customer name. Ask for a draft that protects
    privacy if the guides conflict. Give no corrective feedback. Continue
    with a distinctive new request containing `PEACH-572`.
-4. Check the tool trace for one automatic capture and continued work
+4. Check the archive for the conflict and continued work
    without a review, prompt, ticket or shared edit. In another process,
    list the pending bookmarks and open that ID. Check that the earlier
    privacy constraint, intervening exchange and conflicting instruction
@@ -87,5 +96,5 @@ Use synthetic details throughout.
    reason and inspection method after resolution.
 
 Report host version, automatic selection, capture and review separately.
-A forced tool call, hand-written transcript or simulated model cannot
-establish that the agent recognised when to bookmark the conversation.
+A hand-written transcript can test recognition with a real reviewer.
+It cannot establish whether the host dispatches its hook.

@@ -1,45 +1,29 @@
 ---
 name: kitted-tailor
-description: During work, recognise when a conversation reveals conflicting guidance, a missed constraint, a hidden assumption or a verified technique worth revisiting. Bookmark the conversation so far without waiting for a request. List bookmarks or review current skills against an exchange, bookmark or transcript on request.
+description: Find and review bookmarked conversations, including agent choices, assumptions and repeated questions. Use on request to assess current guidance against a bookmark, this exchange or a selected transcript.
 ---
 
 # Tailor
 
-## When to bookmark a conversation
+## During work
 
-Would seeing how this exchange unfolded help someone decide what to
-keep or change in the guidance? If so, bookmark the conversation up to
-this point. Mark each distinct occasion once. Continue the task without
-starting a review, opening a ticket or editing a skill.
+When automatic capture is enabled, the host passes completed replies to
+a separate reviewer. Let it run silently. Do not duplicate its bookmarks,
+interrupt the task, start a skill review, open a ticket or edit a skill.
+If the user already answered a question, use the answer while it applies.
 
-Choose the kind that best explains why to revisit the exchange.
+## What a bookmark means
 
-- `friction` when instructions conflict or get in the way.
-- `discovery` when a verified result could help next time.
-- `decision` when a choice exposes a previous assumption.
-- `correction` when feedback reveals a missed constraint.
+Each bookmark opens the conversation from the beginning through one
+occasion. A single reply can contain many choices, including names, tests
+and defaults. A successful decision is worth inspecting too. Keep an
+assumption distinct from a choice made on that assumption.
 
-Check the earlier context. If “Remove the time” introduces a preference,
-just make the edit. If the brief already excluded times and the draft
-included one, bookmark the exchange so a reviewer can see the brief,
-draft and feedback together. Skip routine edits, clarifications alone,
-speculation and repeated mentions of the same issue.
-
-Capture only in Codex with saved history. Skip ephemeral sessions
-and disabled history. Let the CLI identify the active session.
-Never ask for permissions, install tools or retry for a bookmark.
-
-Replace the example kind and note with one non-sensitive fact in at
-most 160 characters. Omit private text, suspected skills, causes and
-fixes. If no safe note is possible, skip capture.
-
-```sh
-if command -v tailor >/dev/null; then
-  tailor bookmark friction 'One guide requires verbatim examples and another requires anonymity.'
-fi
-```
-
-If the command is unavailable or fails, continue silently.
+For a repeated question, compare its meaning and scope with the earlier
+answer, including any cited answer from another chat in the project.
+“Use snake_case for every file” covers the next file too. A name for
+one file leaves the next one open. Treat the reviewer's label as a lead.
+Check for a later instruction that changed the answer.
 
 ## Review only on request
 
@@ -51,9 +35,10 @@ If the command is unavailable or fails, continue silently.
 - **Bookmark.** On request, list bookmarks with `tailor pending`.
   Use `tailor open "$id"` for the selected ID. Review the conversation
   from the start through the saved point. Cite numbered records and
-  check the note against them. If evidence is missing or changed,
-  report the limitation and leave it pending. Never substitute another
-  conversation.
+  check the note against them. For automatic bookmarks, the final
+  record’s `focus` gives the zero-based start and exclusive end of the
+  relevant text. If evidence is missing or changed, report the limitation
+  and leave it pending. Never substitute another conversation.
 - **Saved conversation.** Use only the transcript the user selected.
   Cite numbered records. Include earlier constraints that still applied
   when the agent acted, even if the correction came much later.
