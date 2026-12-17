@@ -13,10 +13,11 @@ exchange without a saved transcript or CLI.
 > What did this exchange reveal about our instructions?
 
 With the CLI installed and Codex history enabled, the agent can
-[bookmark the conversation](#bookmark-the-conversation) when it spots
-something worth revisiting. For example, two guides might disagree
-about what belongs in a public report. A correction can reveal a missed
-constraint. An ordinary edit or clarification alone needs no bookmark.
+[bookmark the conversation](#bookmark-the-conversation) for each choice
+it makes, each assumption it relies on, and each time it asks for an
+answer the user already gave. Even small, successful choices count.
+Asking about different files is fine unless an earlier answer covers
+them all.
 Review still requires a request, and editing skills requires separate
 approval.
 
@@ -59,7 +60,8 @@ tailor open "$id"
 tailor resolve "$id" --finding 'Qualify the example rule' --reason 'Public examples must also preserve anonymity.'
 ```
 
-`bookmark` accepts `friction`, `discovery`, `decision` or `correction` and
+`bookmark` accepts `decision`, `assumption`, `repeated-question`,
+`friction`, `discovery` or `correction` and
 a single printable line of up to 160 characters. Omit names, private
 text, suspected skills, causes and fixes. Command arguments can appear
 in shell history. Capture is silent and local. It never runs a review.
@@ -77,8 +79,11 @@ Tailor keeps metadata and inspections in
 `~/.local/state/tailor/bookmarks.sqlite3`), outside Git checkouts.
 It stores the original path, byte count and SHA-256 digest. Every bookmark
 points to the conversation from the start through the last complete JSONL
-record at capture. A second note at the same point keeps the first bookmark.
-Repeating the same kind and note in a session also keeps the first bookmark.
+record at capture. Decisions, assumptions and repeated questions each get
+their own ID. Use distinct notes for distinct choices at the same point.
+Retrying the same kind and note there keeps one ID. A later choice can
+reuse the note. Other observations keep the first bookmark at that point
+or with that kind and note in the conversation.
 
 `pending` lists metadata only. `open` prints the bookmark, then the
 numbered conversation from the start. For Codex question tools it shows

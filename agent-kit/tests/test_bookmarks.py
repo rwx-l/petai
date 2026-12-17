@@ -3,11 +3,14 @@
 No live model chooses the trigger or performs a review here.
 """
 
+import hashlib
 import json
 import os
+import sqlite3
 import stat
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -59,6 +62,81 @@ def test_conversation_context(
         "Remove that name.",
         explanation,
     ]
+
+
+def test_each_choice(
+    rollout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each choice gets its own ID, including choices between transcript writes.
+
+    Why: a single turn can contain several small decisions and assumptions.
+    How: mark twelve choices, retry each, then make the same choice in a new context.
+    Covers: one entry per choice, silent retries and the exact evidence for each point.
+    Not covered: whether a model reports every decision.
+    """
+    choices = [("decision", f"Chose the name for field {i}.") for i in range(11)]
+    choices.append(("assumption", "Assumed a missing field is empty."))
+    for kind, note in choices:
+        for _ in range(2):
+            assert run(monkeypatch, "bookmark", kind, note) == 0
+    with rollout.open("a") as stream:
+        stream.write(event("agent_message", message="Next schema."))
+    assert run(monkeypatch, "bookmark", *choices[0]) == 0
+    assert capsys.readouterr() == ("", "")
+
+    # All original IDs retain the earlier conversation. Only the last sees the new schema.
+    assert run(monkeypatch, "pending") == 0
+    marks = list(map(json.loads, capsys.readouterr().out.splitlines()))
+    assert [(m["kind"], m["observation"]) for m in marks] == [*choices, choices[0]]
+    assert len({m["id"] for m in marks}) == 13
+    for i, mark in enumerate(marks):
+        assert run(monkeypatch, "open", mark["id"]) == 0
+        assert ("Next schema." in capsys.readouterr().out) == (i == 12)
+
+
+def test_preserve_old_inspections(
+    rollout: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Upgrading a store preserves the original ID, evidence and inspection.
+
+    Why: earlier stores prevented reuse of a decision note even in a later turn.
+    How: seed the old schema with a resolved bookmark, then repeat the decision.
+    Covers: an old ID still opens, the newer occasion is pending under a different ID.
+    Not covered: concurrent upgrades.
+    """
+    state.parent.mkdir(mode=0o700, parents=True)
+    state.touch(mode=0o600)
+    data = rollout.read_bytes()
+    with closing(sqlite3.connect(state)) as db, db:
+        db.executescript("""
+            CREATE TABLE bookmarks (
+                id TEXT PRIMARY KEY, created TEXT, project TEXT, source TEXT, session TEXT,
+                kind TEXT, observation TEXT, path TEXT, end INTEGER, sha256 TEXT,
+                UNIQUE(session, kind, observation COLLATE NOCASE)
+            );
+            CREATE TABLE inspections (
+                id TEXT PRIMARY KEY REFERENCES bookmarks(id),
+                resolved TEXT, finding TEXT, reason TEXT, method TEXT
+            );
+        """)
+        db.execute(
+            "INSERT INTO bookmarks VALUES ('old','then',?,'codex',?,'decision','Use roles',?,?,?)",
+            (str(Path.cwd()), SESSION, str(rollout), len(data), hashlib.sha256(data).hexdigest()),
+        )
+        db.execute("INSERT INTO inspections VALUES ('old','then','Keep','Privacy','inspection')")
+
+    # A new report can call for the same choice.
+    with rollout.open("a") as stream:
+        stream.write(event("agent_message", message="New report."))
+    assert run(monkeypatch, "bookmark", "decision", "Use roles") == 0
+    assert run(monkeypatch, "open", "old") == 0
+    output = capsys.readouterr().out
+    assert "New report." not in output
+    assert json.loads(output.splitlines()[0])["bookmark"]["reason"] == "Privacy"
+    assert run(monkeypatch, "pending") == 0
+    mark = json.loads(capsys.readouterr().out)
+    assert mark["id"] != "old"
+    assert mark["observation"] == "Use roles"
 
 
 def test_lifecycle(

@@ -14,7 +14,36 @@ from tailor import ReviewError
 from tailor.project import project_root
 from tailor.rollout import Boundary, capture, preview
 
-KINDS = ("correction", "discovery", "friction", "decision")
+OCCASIONS = ("decision", "assumption", "repeated-question")
+KINDS = (*OCCASIONS, "discovery", "friction", "correction")
+
+
+def initialise(db: sqlite3.Connection) -> None:
+    if db.execute("PRAGMA user_version").fetchone()[0]:
+        return
+    # The original session-wide unique constraint discarded a later decision
+    # with the same wording. Rebuild atomically, preserving IDs and inspections.
+    db.execute("BEGIN IMMEDIATE")
+    if db.execute("PRAGMA user_version").fetchone()[0]:
+        return
+    db.execute("""
+        CREATE TABLE new_bookmarks (
+            id TEXT PRIMARY KEY, created TEXT, project TEXT, source TEXT, session TEXT,
+            kind TEXT, observation TEXT, path TEXT, end INTEGER, sha256 TEXT,
+            UNIQUE(session, end, kind, observation COLLATE NOCASE)
+        )
+    """)
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'bookmarks'").fetchone() is not None:
+        db.execute("INSERT INTO new_bookmarks SELECT * FROM bookmarks")
+        db.execute("DROP TABLE bookmarks")
+    db.execute("ALTER TABLE new_bookmarks RENAME TO bookmarks")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS inspections (
+            id TEXT PRIMARY KEY REFERENCES bookmarks(id),
+            resolved TEXT, finding TEXT, reason TEXT, method TEXT
+        )
+    """)
+    db.execute("PRAGMA user_version = 1")
 
 
 @contextmanager
@@ -45,19 +74,7 @@ def storage() -> Generator[sqlite3.Connection]:
 
     with closing(sqlite3.connect(path, timeout=0.2)) as db, db:
         db.row_factory = sqlite3.Row
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS bookmarks (
-                id TEXT PRIMARY KEY, created TEXT, project TEXT, source TEXT, session TEXT,
-                kind TEXT, observation TEXT, path TEXT, end INTEGER, sha256 TEXT,
-                UNIQUE(session, kind, observation COLLATE NOCASE)
-            )
-        """)
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS inspections (
-                id TEXT PRIMARY KEY REFERENCES bookmarks(id),
-                resolved TEXT, finding TEXT, reason TEXT, method TEXT
-            )
-        """)
+        initialise(db)
         yield db
 
 
@@ -70,12 +87,15 @@ def bookmark(kind: str, observation: str) -> None:
         project = project_root()
         mark = capture(project)
         with storage() as db:
-            # Older stores can already have several notes at one boundary.
-            # Check inside the write so concurrent captures keep the first.
+            # Several choices can share the last complete transcript record.
+            # General observations still coalesce repeated mentions of an issue.
             db.execute(
                 """INSERT INTO bookmarks
                    SELECT ?,?,?,'codex',?,?,?,?,?,?
-                   WHERE NOT EXISTS (SELECT 1 FROM bookmarks WHERE session = ? AND end = ?)
+                   WHERE ? OR NOT EXISTS (
+                       SELECT 1 FROM bookmarks WHERE session = ?
+                       AND (end = ? OR (kind = ? AND observation = ? COLLATE NOCASE))
+                   )
                    ON CONFLICT DO NOTHING""",
                 (
                     uuid7().hex,
@@ -87,8 +107,11 @@ def bookmark(kind: str, observation: str) -> None:
                     str(mark.path),
                     mark.end,
                     mark.sha256,
+                    kind in OCCASIONS,
                     mark.session,
                     mark.end,
+                    kind,
+                    note,
                 ),
             )
     except KeyError, OSError, ValueError, TypeError, RecursionError, ReviewError, sqlite3.Error:
