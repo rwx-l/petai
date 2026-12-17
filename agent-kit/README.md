@@ -1,13 +1,13 @@
 # Agent Kit
 
-The [skill directories](../.agents/skills/) are the source. Each contains
-a `SKILL.md` and any assets it needs. Petai uses these files directly.
-The links in [Claude Code's directory](../.claude/skills/) resolve to
-the same files.
+The [skills directory](skills/) holds the source for every skill. Each
+folder contains a `SKILL.md` and any assets it needs. The repository's
+`.agents/skills` and `.claude/skills` symlinks point here so Codex and
+Claude Code see the same files.
 
-## Skills Tailor
+## Tailor
 
-Use [kitted-skills-tailor](../.agents/skills/kitted-skills-tailor/SKILL.md)
+Use [kitted-tailor](skills/kitted-tailor/SKILL.md)
 to review a correction from one saved conversation. Run `tailor` offline
 from the project whose skills you want to review.
 
@@ -23,6 +23,10 @@ session export or a saved Petai transcript file. The first line of output
 describes the review. Each subsequent line has a one-based `record` number.
 Use `--start` and `--end` to include a correction and its context. The
 optional `--skill` adds the current project's skill text and SHA-256 digest.
+Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
+links to `../agent-kit/skills`, Tailor opens that directory from the
+project root. It rejects other symlinks in the skill path.
+
 The preview preserves literal text and prints to stdout. Review the excerpt
 before sharing it. Petai also accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
@@ -34,20 +38,19 @@ For a single Linux executable with Python bundled, run the following from
 Linux machine.
 
 ```sh
-uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/skills_tailor/cli.py
+uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/tailor/cli.py
 dist/tailor --help
 ```
 
 For a uv-managed installation, run `uv tool install ./agent-kit` from the
-repository root. This installs both `tailor` and its alias `skills-tailor`.
+repository root. This installs the `tailor` command.
 
 ## Working here
 
 See the [Agent Kit backlog](tickets/) and [authoring guidance](AGENTS.md).
-Give each new skill's folder and front matter the same name.
-Add a relative link from
-`.claude/skills/<name>` to `../../.agents/skills/<name>`. Verify both
-paths from a fresh checkout with symlink support.
+Add a skill under `skills/<name>/` and use the same name in its front
+matter. Both discovery links cover the whole directory. Verify them
+from a fresh checkout with symlink support.
 
 Do not install this repository into itself or track these skills as
 external dependencies in a lockfile. An installation in another project

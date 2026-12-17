@@ -177,32 +177,33 @@ decided against.
 
 ## Write a good ticket
 
-The ticket is all the next agent gets; the conversation that produced it is
-gone. Write it so an agent with no other context can finish the work, and
-another can check it is done.
+The implementing agent can search the repository, its guidance and decision
+records. They may never see the planning conversation. Preserve what they
+need to understand the intended outcome and verify completion.
 
-- **Title:** the outcome, stated as done: "Reports export to CSV".
-- **Why**, in a few sentences, and any decision the user made while the
-  ticket was written ("not streaming: files stay under 10 MB"). Otherwise the
-  next agent proposes the rejected idea again.
-- **Where to look:** the files or modules involved. No line numbers, which go
-  stale, and no step-by-step plan: the agent doing the work plans it.
-- **Acceptance criteria an agent can check:** a command or something it can
-  observe ("`app export --csv` writes a header row"), not "works well" or "is
-  fast". Name only checks particular to this ticket; tests, docs and CI are
+Leave discovery and planning to the implementing agent. The code may move
+before work starts. Name a file, module or implementation detail only when
+it is part of the requirement, such as a configuration path users rely on.
+
+- **Title** — State the outcome as done, such as "Reports export to CSV".
+- **Why** — Explain why the work matters. Include constraints, assumptions
+  and agreed decisions the agent cannot infer from the repository. Link
+  relevant records in `decisions` instead of repeating their reasoning.
+- **Acceptance criteria** — Give a concrete action and an observable result,
+  such as "`app export --csv` writes a header row". Include only checks
+  specific to this ticket. Omit routine checks and reminders already
   covered by "Definition of done".
-- **Out of scope:** what not to touch or add. Agents left alone tend to widen
-  the work. Ideas for later go here too, not into new tickets, so a later
-  history search finds them.
-- **Needs from user:** only missing input that blocks this work, such as
-  access to a test account or a decision. Leave the line out when there is
-  none. Keep secrets out of tickets.
-- **Size:** one agent session and one pull or merge request a person can
-  review. If the title needs "and", or the criteria cover unrelated parts of
-  the system, split it.
+- **Out of scope** — Say what to leave alone. Put ideas for later here
+  so a history search can find them.
+- **Needs from user** — List only missing input that blocks the work, such
+  as access to a test account or a decision. Omit the line when nothing is
+  missing. Keep secrets out of tickets.
+- **Size** — Keep each ticket small enough for one agent session and one
+  pull or merge request a person can review. If the title needs "and",
+  or the criteria cover unrelated parts of the system, split it.
 
-Before committing, check that an agent can start with just the ticket,
-its links and any input listed under "Needs from user".
+Before committing, check that someone with the repository, the ticket and
+any listed user input can complete and verify the work without the conversation.
 
 ## Break down a feature
 
@@ -235,19 +236,24 @@ intended purpose. Raising a ticket's priority won't remove a prerequisite.
 2. Start with the smallest usable end-to-end workflow. Add one observable
    improvement per later ticket. Keep standalone work such as fixing CI
    separate when it has its own purpose.
-3. List only genuine dependencies. Allow independent improvements to
-   proceed in parallel once the first version works.
-4. Create tickets only for work to be done soon. Ideas for later go in the
-   first ticket's "Out of scope".
-5. Link later tickets to the first usable ticket with `relates_to` and
+3. Keep only work to be done soon. Put ideas for later in the first
+   ticket's "Out of scope".
+4. Before numbering new tickets, compare delivery orders. If a later
+   change would simplify an earlier one, consider shipping it first.
+   Prefer an order that keeps the project usable after each merge
+   and avoids temporary work or repeated effort.
+5. Number new tickets in delivery order, with prerequisites first.
+   List only genuine dependencies. Independent improvements can proceed
+   in parallel once the first version works.
+6. Link later tickets to the first usable ticket with `relates_to` and
    state prerequisites in the description. Give that first workflow and
    any unavoidable prerequisites the highest priority in the batch.
-6. Before writing files, show the user a table with number, title,
+7. Before writing files, show the user a table with number, title,
    priority, needs and tags. Point out the first usable ticket and how
    the user can verify it. Write the tickets once they agree. If they
    are unavailable, write them for review in the pull or merge request.
-7. Write each ticket as in "Create a ticket", taking numbers in order, and
-   commit the batch on one new branch.
+8. Write each ticket as in "Create a ticket" and commit the batch on
+   one new branch.
 
 **Example.** For Google sign-in, suppose an admin can already link
 accounts. Adapt the breakdown to the feature and the code in front of you.

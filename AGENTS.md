@@ -6,7 +6,7 @@ the area you are changing, including when you start in a subdirectory.
 | Work | Instructions | Decision records | Tickets |
 | --- | --- | --- | --- |
 | Petai application | [petai/AGENTS.md](petai/AGENTS.md) | [petai/docs/adr/](petai/docs/adr/) | [Petai](petai/tickets/) |
-| Agent Kit, including `.agents/skills/` and `.claude/skills/` | [agent-kit/AGENTS.md](agent-kit/AGENTS.md) | [agent-kit/docs/adr/](agent-kit/docs/adr/) | [Agent Kit](agent-kit/tickets/) |
+| Agent Kit, including [skills](agent-kit/skills/) and the `.agents/skills` and `.claude/skills` links | [agent-kit/AGENTS.md](agent-kit/AGENTS.md) | [agent-kit/docs/adr/](agent-kit/docs/adr/) | [Agent Kit](agent-kit/tickets/) |
 | Choices affecting both components | This file and both relevant guides | [docs/adr/](docs/adr/) | Owning component |
 
 Read the applicable shared and component decisions. Number records within

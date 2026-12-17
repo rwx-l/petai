@@ -323,7 +323,8 @@ def test_resume(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
-def test_selected_skill(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("layout", [".agents", "agent-kit"])
+def test_selected_skill(bundled: Path, monkeypatch: pytest.MonkeyPatch, layout: str) -> None:
     """An explicitly supplied skill records the exact revision used at launch.
 
     Why: later edits must not be mistaken for the instructions provided earlier.
@@ -331,7 +332,11 @@ def test_selected_skill(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Covers: filtered delivery once, source digest and no body stored or replayed.
     Not covered: whether a model actually followed the instructions.
     """
-    path = Path(".agents/skills/example/SKILL.md")
+    # Use the same skill in a standalone project and in the Agent Kit checkout.
+    if layout == "agent-kit":
+        Path(".agents").mkdir()
+        Path(".agents/skills").symlink_to("../agent-kit/skills")
+    path = Path(layout) / "skills/example/SKILL.md"
     path.parent.mkdir(parents=True)
     source = b"Use short words. [[private:internal]]"
     path.write_bytes(source)

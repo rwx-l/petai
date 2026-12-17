@@ -1,12 +1,10 @@
 # Working on Agent Kit
 
-These rules cover `agent-kit/` and the reusable sources in
-`.agents/skills/` at the repository root. Each skill has a directory
-containing its `SKILL.md` and any supporting files. Edit that source.
-The matching entry under `.claude/skills/` is a relative symlink.
+Edit each skill's `SKILL.md` and supporting files in [skills/](skills/).
+At the repository root, `.agents/skills` and `.claude/skills` both link
+to `../agent-kit/skills`. Adding a skill requires only its source folder.
 
-Run [Agent Kit ticket](tickets/) commands from `agent-kit/`, including
-for work on skills at the repository root. Follow the
+Run [Agent Kit ticket](tickets/) commands from `agent-kit/`. Follow the
 [repository ticket conventions](../AGENTS.md#tickets).
 
 Keep application-specific decisions in the application. Before changing
@@ -68,7 +66,7 @@ defaults. Length alone does not warrant a split.
   catches. Don't rely on memory; claims in this repo have changed once tested.
 - If the skill bundles a script, its tests pass and it meets this repo's
   Python rules.
-- Check that each Claude link reaches the expected source and that any
+- Verify that both discovery links reach the same skill sources and that
   references inside a skill still resolve when its folder stands alone.
 - Keep a reusable change in its own commit. Reread the updated source
   before applying it to dependent work in this checkout.

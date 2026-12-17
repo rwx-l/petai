@@ -15,7 +15,7 @@ from typing import TextIO
 from uuid import uuid7
 
 from claude_agent_sdk import __version__
-from skills_tailor.project import project_root
+from tailor.project import project_root
 
 from petai.redaction import redact
 from petai.subscription import ChatError
