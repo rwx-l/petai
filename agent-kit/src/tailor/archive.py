@@ -1,0 +1,201 @@
+"""Immutable conversation records shared by all bookmarks in one saved chat."""
+
+import hashlib
+import json
+import math
+import re
+import sqlite3
+from collections import Counter
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from uuid import uuid7
+
+from tailor import ReviewError
+from tailor.review import Row, prepare
+
+
+def initialise_archive(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE IF NOT EXISTS chats (
+        id TEXT PRIMARY KEY, project TEXT, source TEXT, session TEXT,
+        UNIQUE(project, source, session)
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS records (
+        chat TEXT, n INTEGER, event TEXT, text TEXT, digest TEXT,
+        PRIMARY KEY(chat,n)
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS reviews (
+        id TEXT PRIMARY KEY, chat TEXT, first INTEGER, last INTEGER, created TEXT,
+        status TEXT, UNIQUE(chat,last)
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS anchors (
+        id TEXT PRIMARY KEY, start INTEGER, stop INTEGER, answer_chat TEXT, answer_n INTEGER
+    )""")
+    db.execute("CREATE TABLE IF NOT EXISTS automatic (enabled INTEGER PRIMARY KEY)")
+
+
+def digests(rows: list[Row]) -> Iterator[str]:
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update(json.dumps([row["event"], row["text"]]).encode())
+        yield digest.hexdigest()
+
+
+def append(
+    db: sqlite3.Connection,
+    project: str,
+    source: str,
+    session: str,
+    rows: list[Row],
+    *,
+    history: bool = False,
+) -> str | None:
+    """Serialise duplicate hook deliveries before queueing any billable work."""
+    if not rows:
+        return None
+    db.execute("BEGIN IMMEDIATE")
+    if not history and db.execute("SELECT 1 FROM automatic").fetchone() is None:
+        return None
+    db.execute(
+        "INSERT OR IGNORE INTO chats VALUES (?,?,?,?)", (uuid7().hex, project, source, session)
+    )
+    chat = db.execute(
+        "SELECT id FROM chats WHERE project=? AND source=? AND session=?",
+        (project, source, session),
+    ).fetchone()[0]
+    last = db.execute(
+        "SELECT n,digest FROM records WHERE chat=? ORDER BY n DESC LIMIT 1", (chat,)
+    ).fetchone()
+    count = 0 if last is None else last["n"]
+    hashes = list(digests(rows))
+    if last is not None and (count > len(rows) or hashes[count - 1] != last["digest"]):
+        raise ValueError
+    if count == len(rows):
+        return None
+    db.executemany(
+        "INSERT INTO records VALUES (?,?,?,?,?)",
+        (
+            (chat, i + 1, rows[i]["event"], rows[i]["text"], hashes[i])
+            for i in range(count, len(rows))
+        ),
+    )
+    if history:
+        return None
+    # A newly enabled hook can see earlier turns. Only classify the completed reply.
+    first = count + 1
+    if count == 0:
+        first = next(
+            (i for i, r in enumerate(rows, 1) if r.get("turn_start")),
+            max((i + 1 for i, r in enumerate(rows, 1) if r["event"] == "user"), default=1),
+        )
+    if first > len(rows):
+        return None
+    job = uuid7().hex
+    db.execute(
+        "INSERT INTO reviews VALUES (?,?,?,?,?, 'queued')",
+        (job, chat, first, len(rows), datetime.now(UTC).isoformat()),
+    )
+    return job
+
+
+def read(db: sqlite3.Connection, chat: str, end: int, digest: str) -> list[Row]:
+    rows: list[Row] = [
+        dict(r)
+        for r in db.execute(
+            "SELECT event,text FROM records WHERE chat=? AND n<=? ORDER BY n", (chat, end)
+        )
+    ]
+    if not rows or len(rows) != end or list(digests(rows))[-1] != digest:
+        message = "Archived conversation is missing or changed."
+        raise ReviewError(message)
+    return rows
+
+
+def archived_preview(db: sqlite3.Connection, mark: sqlite3.Row, skill: str | None) -> str:
+    chat = mark["path"].removeprefix("archive:")
+    rows = read(db, chat, mark["end"], mark["sha256"])
+    anchor = db.execute("SELECT * FROM anchors WHERE id=?", (mark["id"],)).fetchone()
+    if anchor is None:
+        message = "Missing bookmark location."
+        raise ReviewError(message)
+    final = rows[-1]
+    final["focus"] = [anchor["start"], anchor["stop"]]
+    if anchor["answer_chat"] == chat:
+        final["earlier_answer"] = anchor["answer_n"]
+    elif anchor["answer_chat"]:
+        other = db.execute(
+            """SELECT source,session,n,text FROM records JOIN chats ON records.chat=chats.id
+            WHERE chat=? AND n=? AND event='user' AND project=?""",
+            (anchor["answer_chat"], anchor["answer_n"], mark["project"]),
+        ).fetchone()
+        final["earlier_answer"] = dict(other) if other is not None else "unavailable"
+    return prepare(mark["source"], rows, 1, None, skill)
+
+
+def keywords(text: str) -> set[str]:
+    words = re.findall(r"\w{3,}", text.casefold().replace("time zone", "timezone"))
+    return {w.removesuffix("s") if len(w) > 4 else w for w in words} - {
+        "the",
+        "and",
+        "for",
+        "which",
+        "what",
+        "how",
+        "that",
+        "please",
+        "would",
+        "could",
+        "should",
+        "you",
+        "are",
+        "this",
+        "use",
+        "want",
+        "can",
+        "your",
+        "with",
+        "from",
+        "have",
+    }
+
+
+def related(db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row]) -> list[sqlite3.Row]:
+    terms = keywords(
+        " ".join(str(r["text"]) for r in rows if r["event"] in ("question", "assistant"))
+    )
+    if not terms:
+        return []
+    candidates = db.execute(
+        """
+        SELECT r.chat,r.n,r.text,p.text AS prompt FROM records r
+        JOIN chats c ON r.chat=c.id
+        LEFT JOIN records p ON p.chat=r.chat AND p.n=r.n-1 AND p.event IN ('question','assistant')
+        WHERE c.project=? AND r.chat<>? AND r.event='user' AND r.rowid <
+           (SELECT rowid FROM records WHERE chat=? AND n=?)
+        ORDER BY r.rowid DESC
+    """,
+        (job["project"], job["chat"], job["chat"], job["last"]),
+    )
+
+    # Weight rare shared terms above generic project vocabulary. On ties prefer
+    # the newer answer. A retrieval match alone never makes a bookmark.
+    matches = []
+    frequency: Counter[str] = Counter()
+    for row in candidates:
+        shared = terms & keywords(row["text"] + " " + (row["prompt"] or ""))
+        if shared:
+            frequency.update(shared)
+            matches.append((row, shared))
+
+    def score(match: tuple[sqlite3.Row, set[str]]) -> float:
+        return math.fsum(math.log1p(len(matches) / frequency[w]) for w in match[1])
+
+    results = []
+    size = 0
+    for candidate, _ in sorted(matches, key=score, reverse=True):
+        length = len(candidate["text"]) + len(candidate["prompt"] or "")
+        if size + length <= 16000:
+            results.append(candidate)
+            size += length
+        if len(results) == 20:
+            break
+    return results

@@ -1,4 +1,4 @@
-"""Local bookmark metadata. The only copy of the evidence stays with Codex."""
+"""Private local bookmarks and inspections."""
 
 import json
 import os
@@ -11,7 +11,8 @@ from pathlib import Path
 from uuid import uuid7
 
 from tailor import ReviewError
-from tailor.project import project_root
+from tailor.archive import archived_preview, initialise_archive
+from tailor.project import checkout, project_root
 from tailor.rollout import Boundary, capture, preview
 
 OCCASIONS = ("decision", "assumption", "repeated-question")
@@ -53,7 +54,7 @@ def storage() -> Generator[sqlite3.Connection]:
         base = Path.home() / ".local/state"
     folder = base.resolve() / "tailor"
     unsafe = "Expected private Tailor storage outside the checkout."
-    if folder.is_symlink() or any((p / ".git").exists() for p in (folder, *folder.parents)):
+    if folder.is_symlink() or any(checkout(p) for p in (folder, *folder.parents)):
         raise ReviewError(unsafe)
     folder.mkdir(parents=True, mode=0o700, exist_ok=True)
     info = folder.lstat()
@@ -75,6 +76,8 @@ def storage() -> Generator[sqlite3.Connection]:
     with closing(sqlite3.connect(path, timeout=0.2)) as db, db:
         db.row_factory = sqlite3.Row
         initialise(db)
+        initialise_archive(db)
+        db.commit()
         yield db
 
 
@@ -138,7 +141,9 @@ def lookup(db: sqlite3.Connection, identifier: str) -> sqlite3.Row:
     return row
 
 
-def evidence(row: sqlite3.Row, skill: str | None) -> str:
+def evidence(db: sqlite3.Connection, row: sqlite3.Row, skill: str | None) -> str:
+    if row["path"].startswith("archive:"):
+        return archived_preview(db, row, skill)
     mark = Boundary(row["session"], Path(row["path"]), row["end"], row["sha256"])
     return preview(mark, skill)
 
@@ -146,9 +151,9 @@ def evidence(row: sqlite3.Row, skill: str | None) -> str:
 def open_bookmark(identifier: str, skill: str | None) -> Generator[str]:
     with storage() as db:
         row = lookup(db, identifier)
-    # Keep the original observation and inspection accessible even if evidence is lost.
-    yield json.dumps({"bookmark": dict(row)}) + "\n"
-    yield evidence(row, skill)
+        # Keep the original observation and inspection accessible even if evidence is lost.
+        yield json.dumps({"bookmark": dict(row)}) + "\n"
+        yield evidence(db, row, skill)
 
 
 def resolve(identifier: str, finding: str, reason: str) -> None:
@@ -162,7 +167,7 @@ def resolve(identifier: str, finding: str, reason: str) -> None:
                 return
             message = "This bookmark already has an inspection."
             raise ReviewError(message)
-        evidence(row, None)
+        evidence(db, row, None)
         db.execute(
             "INSERT INTO inspections VALUES (?, ?, ?, ?, 'inspection')",
             (identifier, datetime.now(UTC).isoformat(), finding, reason),
