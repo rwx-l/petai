@@ -46,6 +46,7 @@ def response(*items: Sequence[object]) -> Row:
     "item",
     [
         ["decision", 1, "Use UTC", 0, ""],
+        ["decision", 3, "Which time zone", 0, ""],
         ["decision", 2, "not in the reply", 0, ""],
         ["decision", 2, "", 0, ""],
         ["decision", -1, "Which", 0, ""],
@@ -119,3 +120,20 @@ def test_occurrences() -> None:
     items.extend([{**choice, "label": s} for s in ["Use list", "Start empty", "Use list"]])
     marks = validate(rows, 2, {"occasions": items})
     assert [(m.record, m.start) for m in marks] == [(2, 0), (2, 6), (3, 9), (3, 9)]
+
+
+def test_clarification() -> None:
+    """The decision category cannot bypass the earlier-answer requirement.
+
+    Why: a model sometimes calls asking an ordinary clarification a choice.
+    How: label a question and a genuine implementation choice as decisions.
+    Covers: rejection of the question and retention of nearby evidence.
+    Not covered: deciding which earlier answers still apply.
+    """
+    rows: list[Row] = [{"event": "assistant", "text": "Which timezone? I chose a table."}]
+    marks = validate(
+        rows,
+        1,
+        response(["decision", 1, "Which timezone?", 0, ""], ["decision", 1, "a table", 0, ""]),
+    )
+    assert [(m.start, m.end) for m in marks] == [(24, 31)]

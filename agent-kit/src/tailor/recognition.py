@@ -25,6 +25,8 @@ Records tagged other_exchange are separate earlier exchanges in this project. On
 - repeated-question: the agent actually asked for an answer the user already gave.
   Match meaning and scope. An answer for all exports covers the next export. A name
   for one file does not name another. Skip unanswered, changed or expired requirements.
+  Never reclassify an ordinary clarification as a decision to ask. Report an actual
+  commitment embedded in a question separately only if the agent already made it.
 - friction: conflicting instructions. discovery: a verified reusable result.
   A correction alone is never an occasion. Look for the choice or conflict it reveals.
 Prefer recall when uncertain about importance. One result per choice, even in one edit.
@@ -118,6 +120,11 @@ def anchor(rows: list[Row], first: int, item: Row) -> Occasion | None:
     text = str(row["text"])
     start = position(text, quote, item.get("occurrence"))
     if start is None:
+        return None
+    if kind == "decision" and (
+        row["event"] == "question"
+        or (row["event"] == "assistant" and quote.rstrip().endswith(("?", "\uff1f")))
+    ):
         return None
     if kind == "repeated-question":
         if row["event"] not in ("question", "assistant") or not 0 < answer < record:
