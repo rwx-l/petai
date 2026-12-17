@@ -69,7 +69,7 @@ def read_bytes(path: Path, end: int | None = None) -> bytes:
         return stream.read(info.st_size if end is None else end)
 
 
-def capture(project: Path, kind: str) -> Boundary:
+def capture(project: Path) -> Boundary:
     session, path = active_rollout(project)
     data = read_bytes(path)
     lines = iter(data.splitlines(keepends=True))
@@ -82,10 +82,9 @@ def capture(project: Path, kind: str) -> Boundary:
     if not cwd.is_absolute() or not cwd.resolve().is_relative_to(project):
         raise ValueError
 
-    # A correction ends at the user's message even if the tool call or
-    # an acknowledgement has already reached disk. Ignore unfinished writes.
+    # Evidence can arrive after the user's message. Ignore unfinished writes.
     offset = len(first)
-    user_end = 0
+    has_user = False
     active = False
     for line in lines:
         if not line.endswith(b"\n"):
@@ -93,15 +92,14 @@ def capture(project: Path, kind: str) -> Boundary:
         offset += len(line)
         match json.loads(line):
             case {"type": "event_msg", "payload": {"type": "task_started"}}:
-                active, user_end = True, 0
+                active, has_user = True, False
             case {"type": "event_msg", "payload": {"type": "task_complete" | "turn_aborted"}}:
                 active = False
             case {"type": "event_msg", "payload": {"type": "user_message", "message": str()}}:
-                user_end = offset
-    if not active or not user_end:
+                has_user = True
+    if not active or not has_user:
         raise ValueError
-    end = user_end if kind == "correction" else offset
-    return Boundary(session, path, end, hashlib.sha256(data[:end]).hexdigest())
+    return Boundary(session, path, offset, hashlib.sha256(data[:offset]).hexdigest())
 
 
 def preview(boundary: Boundary, skill: str | None) -> str:

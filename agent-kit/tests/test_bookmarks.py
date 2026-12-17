@@ -26,6 +26,41 @@ def run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
     return main()
 
 
+@pytest.mark.parametrize("kind", ["correction", "discovery", "friction", "decision"])
+def test_conversation_context(
+    rollout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    """The same point in a conversation gives one bookmark regardless of the reason.
+
+    Why: the evidence can emerge after the user's last message.
+    How: describe a conflict two ways, then append an unrelated follow-up.
+    Covers: one ID, the original note and all messages through capture for every kind.
+    Not covered: deciding whether the exchange merits a bookmark.
+    """
+    # The agent spots the conflict while investigating the draft.
+    explanation = "The template requires verbatim examples."
+    with rollout.open("a") as stream:
+        stream.write(event("agent_message", message=explanation))
+    note = "The example and privacy requirements conflict."
+    assert run(monkeypatch, "bookmark", kind, note) == 0
+    assert run(monkeypatch, "bookmark", "friction", "Two rules conflict.") == 0
+
+    # Only the first note should identify this point, even after work continues.
+    with rollout.open("a") as stream:
+        stream.write(event("agent_message", message="Moving on."))
+    assert run(monkeypatch, "pending") == 0
+    bookmark = json.loads(capsys.readouterr().out)
+    assert (bookmark["kind"], bookmark["observation"]) == (kind, note)
+    assert run(monkeypatch, "open", bookmark["id"]) == 0
+    _, _, *records = map(json.loads, capsys.readouterr().out.splitlines())
+    assert [row["text"] for row in records] == [
+        "Keep names private.",
+        "A named draft.",
+        "Remove that name.",
+        explanation,
+    ]
+
+
 def test_lifecycle(
     rollout: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

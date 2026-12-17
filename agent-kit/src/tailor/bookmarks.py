@@ -53,10 +53,6 @@ def storage() -> Generator[sqlite3.Connection]:
             )
         """)
         db.execute("""
-            CREATE UNIQUE INDEX IF NOT EXISTS correction
-            ON bookmarks(session, end) WHERE kind = 'correction'
-        """)
-        db.execute("""
             CREATE TABLE IF NOT EXISTS inspections (
                 id TEXT PRIMARY KEY REFERENCES bookmarks(id),
                 resolved TEXT, finding TEXT, reason TEXT, method TEXT
@@ -72,10 +68,14 @@ def bookmark(kind: str, observation: str) -> None:
         return
     try:
         project = project_root()
-        mark = capture(project, kind)
+        mark = capture(project)
         with storage() as db:
+            # Older stores can already have several notes at one boundary.
+            # Check inside the write so concurrent captures keep the first.
             db.execute(
-                """INSERT INTO bookmarks VALUES (?,?,?,'codex',?,?,?,?,?,?)
+                """INSERT INTO bookmarks
+                   SELECT ?,?,?,'codex',?,?,?,?,?,?
+                   WHERE NOT EXISTS (SELECT 1 FROM bookmarks WHERE session = ? AND end = ?)
                    ON CONFLICT DO NOTHING""",
                 (
                     uuid7().hex,
@@ -87,6 +87,8 @@ def bookmark(kind: str, observation: str) -> None:
                     str(mark.path),
                     mark.end,
                     mark.sha256,
+                    mark.session,
+                    mark.end,
                 ),
             )
     except KeyError, OSError, ValueError, TypeError, RecursionError, ReviewError, sqlite3.Error:

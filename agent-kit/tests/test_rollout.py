@@ -12,7 +12,7 @@ from tailor.rollout import capture, preview
 
 
 def test_boundaries(rollout: Path) -> None:
-    """A review ends at the correction even after resume.
+    """A review ends at the last complete record at capture, even after resume.
 
     Why: later instructions could change the reviewer's conclusion.
     How: add an acknowledgement, a new turn and a partial write to one file.
@@ -25,7 +25,7 @@ def test_boundaries(rollout: Path) -> None:
     )
     with rollout.open("a") as stream:
         stream.write(event("agent_message", message="Acknowledged."))
-    first = capture(Path.cwd(), "correction")
+    first = capture(Path.cwd())
 
     # Resumption appends data. The last line is still being written.
     with rollout.open("a") as stream:
@@ -33,14 +33,15 @@ def test_boundaries(rollout: Path) -> None:
         stream.write(event("user_message", message="Check the appendix."))
         stream.write(event("agent_message", message="Verified.") + '{"type":')
     original = rollout.read_bytes()
-    second = capture(Path.cwd(), "discovery")
+    second = capture(Path.cwd())
     _, *records = map(json.loads, preview(first, None).splitlines())
     assert [r["text"] for r in records] == [
         "Keep names private.",
         "A named draft.",
         "Remove that name.",
+        "Acknowledged.",
     ]
-    assert [r["record"] for r in records] == [1, 2, 3]
+    assert [r["record"] for r in records] == [1, 2, 3, 4]
     assert json.loads(preview(second, None).splitlines()[-1])["text"] == "Verified."
     assert rollout.read_bytes() == original
 
@@ -54,7 +55,7 @@ def test_missing_evidence(rollout: Path, change: str) -> None:
     Covers: explicit errors without a fallback search.
     Not covered: appended data, covered by test_boundaries.
     """
-    mark = capture(Path.cwd(), "correction")
+    mark = capture(Path.cwd())
     copy = rollout.with_name("copy.jsonl")
     copy.write_bytes(rollout.read_bytes())
     if change == "move":
@@ -90,4 +91,4 @@ def test_no_reliable_match(rollout: Path, case: str) -> None:
             Path(".codex").mkdir()
             Path(".codex/config.toml").write_text('history.persistence = "none"')
     with pytest.raises(ValueError, match=r"^$"):
-        capture(Path.cwd(), "correction")
+        capture(Path.cwd())

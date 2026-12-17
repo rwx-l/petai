@@ -23,7 +23,7 @@ def add_target(parser: argparse.ArgumentParser, target_help: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Bookmark observations and preview local evidence."
+        description="Bookmark conversations and preview local evidence."
     )
     commands = parser.add_subparsers(dest="source", required=True)
     for source in SOURCES:
@@ -31,10 +31,10 @@ def main() -> int:
             commands.add_parser(source, help=f"Preview {source} evidence."),
             "Transcript file or OpenCode JSON export.",
         )
-    capture = commands.add_parser("bookmark", help="Quietly mark the active Codex session.")
-    capture.add_argument("kind", choices=bookmarks.KINDS)
+    capture = commands.add_parser("bookmark", help="Mark the active Codex conversation so far.")
+    capture.add_argument("kind", choices=bookmarks.KINDS, help="Why revisit this conversation?")
     capture.add_argument("observation", help="One non-sensitive fact, up to 160 characters.")
-    commands.add_parser("pending", help="List unreviewed observations without reading transcripts.")
+    commands.add_parser("pending", help="List pending bookmarks without reading transcripts.")
     show = commands.add_parser("open", help="Show a bookmark and its original evidence.")
     show.add_argument("id")
     show.add_argument("--skill", help="Include a current project skill.")

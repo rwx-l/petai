@@ -10,12 +10,15 @@ Claude Code see the same files.
 Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
 exchange without a saved transcript or CLI.
 
-> Which of our skills, if any, should change after that correction?
+> What did this exchange reveal about our instructions?
 
-With the CLI installed and Codex history enabled, the skill asks the
-agent to [bookmark a correction](#bookmark-an-observation) and carry
-on. Clarifications alone need no bookmark. Review still requires a
-request, and editing skills requires separate approval.
+With the CLI installed and Codex history enabled, the agent can
+[bookmark the conversation](#bookmark-the-conversation) when it spots
+something worth revisiting. For example, two guides might disagree
+about what belongs in a public report. A correction can reveal a missed
+constraint. An ordinary edit or clarification alone needs no bookmark.
+Review still requires a request, and editing skills requires separate
+approval.
 
 If you previously installed `kitted-skill-improvement`, retire that copy
 when updating Tailor so its automatic review instructions no longer run.
@@ -33,7 +36,7 @@ tailor petai conversation.jsonl
 Supply a Claude Code session transcript, a Codex rollout, an OpenCode
 session export or a saved Petai transcript file. The first line of output
 describes the review. Each subsequent line has a one-based `record` number.
-Use `--start` and `--end` to include a correction and its context. The
+Use `--start` and `--end` to select the exchange and its context. The
 optional `--skill` adds the current project's skill text and SHA-256 digest.
 Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
 links to `../agent-kit/skills`, Tailor opens that directory from the
@@ -43,20 +46,20 @@ The preview preserves literal text and prints to stdout. Petai also
 accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
 
-### Bookmark an observation
+### Bookmark the conversation
 
-The local CLI supports active Codex JSONL sessions. From the session's
-project, record one short, non-sensitive fact. Later, list pending work
-from any directory and use the full ID to open or resolve a bookmark.
+From the active Codex session's project, mark the conversation so far.
+The kind and short note help you find it later. List pending bookmarks
+from any directory and use the full ID to open or resolve one.
 
 ```sh
-tailor bookmark correction 'The draft included a name after a request for anonymity.'
+tailor bookmark friction 'One guide requires verbatim examples and another requires anonymity.'
 tailor pending
 tailor open "$id"
-tailor resolve "$id" --finding 'Keep the existing rule' --reason 'The brief already requires anonymity.'
+tailor resolve "$id" --finding 'Qualify the example rule' --reason 'Public examples must also preserve anonymity.'
 ```
 
-`bookmark` accepts `correction`, `discovery`, `friction` or `decision` and
+`bookmark` accepts `friction`, `discovery`, `decision` or `correction` and
 a single printable line of up to 160 characters. Omit names, private
 text, suspected skills, causes and fixes. Command arguments can appear
 in shell history. Capture is silent and local. It never runs a review.
@@ -72,10 +75,10 @@ without a matching JSONL rollout can still use the existing previews.
 Tailor keeps metadata and inspections in
 `$XDG_STATE_HOME/tailor/bookmarks.sqlite3` (default
 `~/.local/state/tailor/bookmarks.sqlite3`), outside Git checkouts.
-It stores the original path, byte count and SHA-256 digest. A correction
-ends at the latest user message in the active turn. Other kinds end
-at the last complete line. Repeating the same kind and note in a session
-keeps the first boundary, as do retries of the same correction.
+It stores the original path, byte count and SHA-256 digest. Every bookmark
+points to the conversation from the start through the last complete JSONL
+record at capture. A second note at the same point keeps the first bookmark.
+Repeating the same kind and note in a session also keeps the first bookmark.
 
 `pending` lists metadata only. `open` prints the bookmark, then the
 numbered review preview from the start. Add `--skill NAME` to include a
