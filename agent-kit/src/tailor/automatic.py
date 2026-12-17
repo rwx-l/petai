@@ -184,6 +184,9 @@ def run_review(identifier: str, attempt: int) -> None:
             (identifier, attempt),
         ).fetchone():
             return
+    for row in rows:
+        if isinstance(n := row.get("in_reply_to"), int):
+            row["in_reply_to"] = n + len(context)
     marks = recognise(context + rows, len(context) + job["first"])
     with storage() as db:
         updated = db.execute(
@@ -276,6 +279,7 @@ def forget(chat: str, *, apply: bool) -> str:
                 ("archive:" + chat,),
             )
             db.execute("DELETE FROM bookmarks WHERE path=?", ("archive:" + chat,))
+            db.execute("DELETE FROM replies WHERE chat=?", (chat,))
             db.execute("DELETE FROM minilm WHERE chat=?", (chat,))
             db.execute("DELETE FROM records WHERE chat=?", (chat,))
             db.execute("DELETE FROM reviews WHERE chat=?", (chat,))

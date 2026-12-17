@@ -23,6 +23,9 @@ def initialise_archive(db: sqlite3.Connection) -> None:
         chat TEXT, n INTEGER, event TEXT, text TEXT, digest TEXT,
         PRIMARY KEY(chat,n)
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS replies (
+        chat TEXT,n INTEGER,prompt INTEGER,PRIMARY KEY(chat,n)
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS minilm (
         chat TEXT, n INTEGER, vector BLOB CHECK(length(vector)=1536), PRIMARY KEY(chat,n)
     )""")
@@ -68,6 +71,19 @@ def reply_start(rows: list[Row]) -> int:
     return start
 
 
+def link_answers(db: sqlite3.Connection, chat: str, rows: list[Row]) -> None:
+    for n, row in enumerate(rows, 1):
+        question = row.get("in_reply_to")
+        if (
+            isinstance(question, int)
+            and 0 < question < n
+            and rows[question - 1]["event"] == "question"
+        ):
+            new = db.execute("INSERT OR IGNORE INTO replies VALUES (?,?,?)", (chat, n, question))
+            if new.rowcount:
+                db.execute("DELETE FROM minilm WHERE chat=? AND n=?", (chat, n))
+
+
 def append(
     db: sqlite3.Connection,
     project: str,
@@ -97,6 +113,7 @@ def append(
     hashes = list(digests(rows))
     if last is not None and (count > len(rows) or hashes[count - 1] != last["digest"]):
         raise ValueError
+    link_answers(db, chat, rows)
     if count == len(rows):
         return None
     db.executemany(
@@ -132,6 +149,10 @@ def read(db: sqlite3.Connection, chat: str, end: int, digest: str) -> list[Row]:
     if not rows or len(rows) != end or list(digests(rows))[-1] != digest:
         message = "Archived conversation is missing or changed."
         raise ReviewError(message)
+    for answer, prompt in db.execute(
+        "SELECT n,prompt FROM replies WHERE chat=? AND n<=?", (chat, end)
+    ):
+        rows[answer - 1]["in_reply_to"] = prompt
     return rows
 
 
@@ -148,8 +169,11 @@ def archived_preview(db: sqlite3.Connection, mark: sqlite3.Row, skill: str | Non
         final["earlier_answer"] = anchor["answer_n"]
     elif anchor["answer_chat"]:
         other = db.execute(
-            """SELECT source,session,n,text FROM records JOIN chats ON records.chat=chats.id
-            WHERE chat=? AND n=? AND event='user' AND project=?""",
+            """SELECT source,session,r.n,r.text,p.text AS prompt FROM records r
+            JOIN chats ON r.chat=chats.id LEFT JOIN replies a ON a.chat=r.chat AND a.n=r.n
+            LEFT JOIN records p ON p.chat=r.chat AND p.n=coalesce(a.prompt,r.n-1)
+                AND p.event IN ('assistant','question')
+            WHERE r.chat=? AND r.n=? AND r.event='user' AND project=?""",
             (anchor["answer_chat"], anchor["answer_n"], mark["project"]),
         ).fetchone()
         final["earlier_answer"] = dict(other) if other is not None else "unavailable"
@@ -192,7 +216,8 @@ def related(db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row]) -> list[s
         SELECT r.chat,r.n,r.text,p.text AS prompt,m.vector FROM records r
         LEFT JOIN minilm m ON m.chat=r.chat AND m.n=r.n
         JOIN chats c ON r.chat=c.id
-        LEFT JOIN records p ON p.chat=r.chat AND p.n=r.n-1 AND p.event IN ('question','assistant')
+        LEFT JOIN replies a ON a.chat=r.chat AND a.n=r.n
+        LEFT JOIN records p ON p.chat=r.chat AND p.n=coalesce(a.prompt,r.n-1) AND p.event IN ('question','assistant')
         WHERE c.project=? AND r.chat<>? AND r.event='user' AND r.rowid <
            (SELECT rowid FROM records WHERE chat=? AND n=?)
         ORDER BY r.rowid DESC

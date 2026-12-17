@@ -47,7 +47,11 @@ def codex_messages(data: list[Row]) -> Iterator[Row]:
                 for question in parts(record["questions"]):
                     yield prompt(question)
             elif record.get("event") in ("user", "assistant"):
-                yield {"event": record["event"], "text": record["text"]}
+                yield {
+                    "event": record["event"],
+                    "text": record["text"],
+                    "prompt": record.get("prompt"),
+                }
             record = next(records, None)
 
 
@@ -110,7 +114,7 @@ def claude_messages(data: list[Row]) -> Iterator[Row]:
             for key, answer in result["answers"].items():
                 if key in asked:
                     asked.remove(key)
-                    yield {"event": "user", "text": answer}
+                    yield {"event": "user", "text": answer, "prompt": key}
 
 
 def opencode_messages(data: list[Row]) -> Iterator[Row]:
@@ -125,6 +129,7 @@ def opencode_messages(data: list[Row]) -> Iterator[Row]:
 
 def visible(records: Iterable[Row]) -> list[Row]:
     rows: list[Row] = []
+    positions: dict[str, int] = {}
     for record in records:
         event = record.get("event")
         text = record.get("text")
@@ -135,7 +140,15 @@ def visible(records: Iterable[Row]) -> list[Row]:
         ):
             continue
         if text.strip():
-            rows.append({"event": event, "text": redact(text)})
+            entry: Row = {"event": event, "text": redact(text)}
+            if event == "question":
+                positions[text.split("\n- ", 1)[0]] = len(rows) + 1
+            elif event == "user" and isinstance(label := record.get("prompt"), str):
+                # A batch of answers can arrive in a different order or after other work.
+                number = positions.get(label)
+                if number is not None and number != len(rows):
+                    entry["in_reply_to"] = number
+            rows.append(entry)
     return rows
 
 

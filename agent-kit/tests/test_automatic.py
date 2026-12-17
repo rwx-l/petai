@@ -301,6 +301,7 @@ def test_filter_before_archive(rollout: Path) -> None:
         )
         stream.write(event("user_message", message=reply))
     rows = file_chat("codex", rollout, SESSION, Path.cwd())
+    assert rows[-1].pop("in_reply_to") == 4
     assert rows[-2:] == [
         {"event": "edit", "text": "+password=[redacted]"},
         {"event": "user", "text": "UTC"},
@@ -375,3 +376,52 @@ def test_mid_reply_answer() -> None:
     """
     events = ["user", "assistant", "user", "edit", "question", "user", "assistant"]
     assert archive.reply_start([{"event": event} for event in events]) == 4
+
+
+def test_interleaved_answers(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A delayed answer keeps the right prompt even when adjacency is misleading.
+
+    Why: a bare yes or no in another chat needs the actual question for scope.
+    How: interleave two questions and intermediate work before the answers.
+    Covers: asynchronous ID lookup, record links, ingestion and keyword retrieval.
+    Not covered: client versions that omit prompt identity.
+    """
+    monkeypatch.setenv("HOME", rollout.parents[4].as_posix())
+    questions = [{"title": "Allow publication?"}, {"title": "Archive drafts?"}]
+    call = {
+        "type": "function_call",
+        "name": "request_user_input_async",
+        "call_id": "batch",
+        "arguments": json.dumps({"questions": questions}),
+    }
+    answers = [
+        {"questionItemId": json.dumps(["request_user_input_async", "batch", i]), "answer": v}
+        for i, v in enumerate(["Yes", "No"])
+    ]
+    with rollout.open("a") as stream:
+        stream.write(json.dumps({"type": "response_item", "payload": call}) + "\n")
+        stream.write(event("agent_message", message="I am reading the manual."))
+        stream.write(
+            event(
+                "user_message",
+                message="<send_user_message_question_reply>"
+                + json.dumps(answers)
+                + "</send_user_message_question_reply>",
+            )
+        )
+    original = file_chat("codex", rollout, SESSION, Path.cwd())
+    assert original[-2]["in_reply_to"] == len(original) - 4
+    assert original[-1]["in_reply_to"] == len(original) - 3
+    automatic.configure(True)
+    with bookmarks.storage() as db:
+        archive.append(db, "demo", "codex", SESSION, original, history=True)
+        db.commit()
+        rows: list[dict[str, object]] = [{"event": "question", "text": "Publication?"}]
+        job = archive.append(db, "demo", "claude", "new", rows)
+        db.commit()
+        review = db.execute(
+            "SELECT reviews.*,chats.project FROM reviews JOIN chats ON chat=chats.id WHERE reviews.id=?",
+            (job,),
+        ).fetchone()
+        matches = archive.related(db, review, rows)
+        assert [(r["prompt"], r["text"]) for r in matches] == [("Allow publication?", "Yes")]

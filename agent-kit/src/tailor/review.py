@@ -102,7 +102,7 @@ def questions(arguments: object) -> Iterator[Row]:
         yield prompt
 
 
-def question_answers(output: object, allowed: set[str], meta: Row) -> Iterator[Row]:
+def question_answers(output: object, allowed: dict[str, str], meta: Row) -> Iterator[Row]:
     answers = tool_data(output).get("answers")
     if not isinstance(answers, dict):
         return
@@ -113,10 +113,16 @@ def question_answers(output: object, allowed: set[str], meta: Row) -> Iterator[R
         if isinstance(texts, list):
             for text in texts:
                 if isinstance(text, str):
-                    yield {"event": "user", "text": text, "question_id": key, **meta}
+                    yield {
+                        "event": "user",
+                        "text": text,
+                        "question_id": key,
+                        "prompt": allowed[key],
+                        **meta,
+                    }
 
 
-def codex_tool(payload: Row, pending: dict[str, set[str]] | None, meta: Row) -> Iterator[Row]:
+def codex_tool(payload: Row, pending: dict[str, dict[str, str]] | None, meta: Row) -> Iterator[Row]:
     kind = payload.get("type")
     call = payload.get("call_id")
     if kind in ("function_call", "custom_tool_call"):
@@ -126,7 +132,9 @@ def codex_tool(payload: Row, pending: dict[str, set[str]] | None, meta: Row) -> 
             prompts = list(questions(payload.get("arguments")))
             tool["questions"] = prompts
             if isinstance(call, str):
-                pending[call] = {key for p in prompts if isinstance(key := p.get("id"), str)}
+                pending[call] = {
+                    key: str(p["text"]) for p in prompts if isinstance(key := p.get("id"), str)
+                }
         yield tool
     elif kind == "function_call_output" and pending is not None and isinstance(call, str):
         # Only expose answers to non-secret prompts from this call.
@@ -135,7 +143,7 @@ def codex_tool(payload: Row, pending: dict[str, set[str]] | None, meta: Row) -> 
             yield from question_answers(payload.get("output"), allowed, meta)
 
 
-def async_questions(payload: Row, allowed: set[tuple[str, int]]) -> None:
+def async_questions(payload: Row, allowed: dict[tuple[str, int], str]) -> None:
     call = payload.get("call_id")
     if payload.get("name") != "request_user_input_async" or not isinstance(call, str):
         return
@@ -147,10 +155,10 @@ def async_questions(payload: Row, allowed: set[tuple[str, int]]) -> None:
                 and item.get("title")
                 and not (item.get("isSecret") or item.get("is_secret"))
             ):
-                allowed.add((call, i))
+                allowed[call, i] = str(item["title"])
 
 
-def public_answers(event: Row, allowed: set[tuple[str, int]]) -> Iterator[Row]:
+def public_answers(event: Row, allowed: dict[tuple[str, int], str]) -> Iterator[Row]:
     text = str(event.get("text"))
     tag = "<send_user_message_question_reply>"
     if event["event"] != "user" or not text.startswith(tag):
@@ -161,22 +169,21 @@ def public_answers(event: Row, allowed: set[tuple[str, int]]) -> Iterator[Row]:
         match json.loads(str(item.get("questionItemId", "null"))):
             case ["request_user_input_async", str() as call, int() as i] if type(i) is int:
                 if (call, i) in allowed and isinstance(item.get("answer"), str):
-                    allowed.remove((call, i))
-                    yield {**event, "text": item["answer"]}
+                    yield {**event, "text": item["answer"], "prompt": allowed.pop((call, i))}
 
 
 def codex(rows: Iterable[Row], *, include_questions: bool = False) -> Iterator[Row]:
-    allowed: set[tuple[str, int]] = set()
+    allowed: dict[tuple[str, int], str] = {}
     for event in codex_events(rows, include_questions, allowed):
         yield from public_answers(event, allowed)
 
 
 def codex_events(
-    rows: Iterable[Row], include_questions: bool, allowed: set[tuple[str, int]]
+    rows: Iterable[Row], include_questions: bool, allowed: dict[tuple[str, int], str]
 ) -> Iterator[Row]:
     # Pair adjacent mirrors once. The stream can change mid-session on upgrade.
     previous: Row | None = None
-    pending: dict[str, set[str]] | None = {} if include_questions else None
+    pending: dict[str, dict[str, str]] | None = {} if include_questions else None
     model = None
     for index, row in enumerate(rows, 1):
         events: list[Row] = []
