@@ -4,7 +4,9 @@ No live model chooses the trigger or performs a review here.
 """
 
 import json
+import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -169,3 +171,21 @@ def test_list_from_home(
     monkeypatch.chdir(tmp_path)
     assert run(monkeypatch, "pending") == 0
     assert json.loads(capsys.readouterr().out)["kind"] == "friction"
+
+
+def test_nonblocking_config(rollout: Path, state: Path) -> None:
+    """An unreadable project configuration cannot stall the task.
+
+    Why: opening a named pipe normally waits for a writer.
+    How: start a separate CLI process with a pipe in place of config.toml.
+    Covers: bounded execution, silent success and no persisted bookmark.
+    Not covered: slow regular files on network storage.
+    """
+    Path(".codex").mkdir()
+    os.mkfifo(".codex/config.toml")
+    command = [sys.executable, "-m", "tailor.cli", "bookmark", "correction", "A name appeared."]
+    result = subprocess.run(  # noqa: S603  # fixed arguments to the test interpreter, no shell
+        command, timeout=5, capture_output=True, check=True
+    )
+    assert (result.stdout, result.stderr) == (b"", b"")
+    assert not state.exists()

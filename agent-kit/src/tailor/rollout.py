@@ -23,8 +23,7 @@ class Boundary:
 
 def check_history(config: Path) -> None:
     try:
-        with config.open("rb") as stream:
-            history = obj(tomllib.load(stream).get("history", {}))
+        history = obj(tomllib.loads(read_bytes(config).decode()).get("history", {}))
     except FileNotFoundError:
         return
     if history.get("persistence", "save-all") != "save-all":
