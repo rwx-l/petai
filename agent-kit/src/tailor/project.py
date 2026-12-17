@@ -34,11 +34,20 @@ def read_skill(name: str) -> Skill:
     try:
         with ExitStack() as stack:
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-            folder = os.open(project_root(), flags)
-            stack.callback(os.close, folder)
-            for part in (".agents", "skills", name):
-                folder = os.open(part, flags, dir_fd=folder)
-                stack.callback(os.close, folder)
+
+            def directory(path: Path | str, parent: int | None = None) -> int:
+                descriptor = os.open(path, flags, dir_fd=parent)
+                stack.callback(os.close, descriptor)
+                return descriptor
+
+            root = directory(project_root())
+            base = directory(".agents", root)
+            # Recognise the repository's discovery link without following it.
+            if stat.S_ISLNK(os.stat("skills", dir_fd=base, follow_symlinks=False).st_mode):
+                if os.readlink("skills", dir_fd=base) != "../agent-kit/skills":
+                    raise ReviewError(invalid)
+                base = directory("agent-kit", root)
+            folder = directory(name, directory("skills", base))
             fd = os.open("SKILL.md", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
             with os.fdopen(fd, "rb") as stream:
                 info = os.fstat(fd)

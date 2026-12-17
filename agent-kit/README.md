@@ -23,6 +23,10 @@ session export or a saved Petai transcript file. The first line of output
 describes the review. Each subsequent line has a one-based `record` number.
 Use `--start` and `--end` to include a correction and its context. The
 optional `--skill` adds the current project's skill text and SHA-256 digest.
+Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
+links to `../agent-kit/skills`, Tailor opens that directory from the
+project root. It rejects other symlinks in the skill path.
+
 The preview preserves literal text and prints to stdout. Review the excerpt
 before sharing it. Petai also accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).

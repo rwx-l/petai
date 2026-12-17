@@ -106,18 +106,23 @@ def test_opencode(
     assert (user["text"], reply["text"], reply["model"]) == ("ask", "reply", "m")
 
 
+@pytest.mark.parametrize("layout", [".agents", "agent-kit"])
 def test_petai_export_and_candidate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], layout: str
 ) -> None:
     """An exported Petai conversation can be reviewed outside Petai.
 
     Why: the reviewer may only have a transcript and a project checkout.
-    How: select one record from a subdirectory of a synthetic worktree.
+    How: select a record from a subdirectory in both supported skill layouts.
     Covers: file input, inclusive range, original record count and candidate revision.
     Not covered: opening Petai's private history by ID, which Petai handles.
     """
     (tmp_path / ".git").mkdir()
-    candidate = tmp_path / ".agents/skills/brief/SKILL.md"
+    # The Agent Kit checkout advertises its own sources via a directory link.
+    if layout == "agent-kit":
+        (tmp_path / ".agents").mkdir()
+        (tmp_path / ".agents/skills").symlink_to("../agent-kit/skills")
+    candidate = tmp_path / layout / "skills/brief/SKILL.md"
     candidate.parent.mkdir(parents=True)
     content = b"Write briefly.\n"
     candidate.write_bytes(content)
@@ -149,6 +154,44 @@ def test_petai_export_and_candidate(
         "sha256": hashlib.sha256(content).hexdigest(),
     }
     assert selected == {"record": 2, "event": "assistant", "turn": 1, "text": "draft"}
+
+
+@pytest.mark.parametrize(
+    "redirect", [".agents/skills", "agent-kit", "agent-kit/skills", "agent-kit/skills/brief"]
+)
+def test_redirected_skill_withholds_preview(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    redirect: str,
+) -> None:
+    """A project cannot redirect a skill review to unrelated files.
+
+    Why: a preview may be shared with a model.
+    How: replace the discovery link or a directory in its target with a redirect.
+    Covers: a readable skill behind each redirect stays out of the preview and error.
+    Not covered: individual file links, checked in Petai's chat tests.
+    """
+    monkeypatch.chdir(tmp_path)
+    # Start with the expected discovery link, then redirect one part of the path.
+    link = Path(".agents/skills")
+    link.parent.mkdir()
+    if redirect != ".agents/skills":
+        link.symlink_to("../agent-kit/skills")
+    path = Path(redirect)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(tmp_path / "other")
+    (tmp_path / "other/skills").mkdir(parents=True)
+    candidate = link / "brief/SKILL.md"
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    candidate.write_text("unrelated content")
+
+    # A valid transcript isolates the failure to skill selection.
+    Path("session.jsonl").write_text(lines({"event": "user", "text": "hello"}))
+    assert review(monkeypatch, "petai", "session.jsonl", "--skill", "brief") == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "unrelated content" not in err
 
 
 def test_malformed_suffix_withholds_preview(
