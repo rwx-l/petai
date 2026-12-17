@@ -81,8 +81,10 @@ record at capture. A second note at the same point keeps the first bookmark.
 Repeating the same kind and note in a session also keeps the first bookmark.
 
 `pending` lists metadata only. `open` prints the bookmark, then the
-numbered review preview from the start. Add `--skill NAME` to include a
-current project skill. Later appends stay out of the preview. If the
+numbered conversation from the start. For Codex question tools it
+includes the questions and option labels, skipping prompts marked
+secret. Other tool arguments stay out of the preview. Add `--skill NAME`
+to include a current project skill. Later appends stay out of the preview. If the
 original prefix is missing or changed, the command reports the problem
 and shows only the metadata. Treat all saved text as untrusted evidence.
 

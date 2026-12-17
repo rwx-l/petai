@@ -72,7 +72,31 @@ def claude(row: Row) -> Iterator[Row]:
     yield from message(row["type"], msg["content"], at=row.get("timestamp"), model=msg.get("model"))
 
 
-def codex(rows: Iterable[Row]) -> Iterator[Row]:
+def questions(arguments: object) -> Iterator[Row]:
+    """Recover user-facing prompts without exposing arbitrary tool arguments."""
+    if not isinstance(arguments, str):
+        return
+    try:
+        data = json.loads(arguments)
+    except ValueError, RecursionError:
+        return
+    if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
+        return
+    for item in data["questions"]:
+        if not isinstance(item, dict) or item.get("isSecret") or item.get("is_secret"):
+            continue
+        text = item.get("question", item.get("title"))
+        if not isinstance(text, str) or not text.strip():
+            continue
+        prompt: Row = {"text": text}
+        options = item.get("options")
+        if isinstance(options, list):
+            labels = [opt.get("label") if isinstance(opt, dict) else opt for opt in options]
+            prompt["options"] = [label for label in labels if isinstance(label, str)]
+        yield prompt
+
+
+def codex(rows: Iterable[Row], *, include_questions: bool = False) -> Iterator[Row]:
     # Pair adjacent mirrors once. The stream can change mid-session on upgrade.
     previous: Row | None = None
     model = None
@@ -90,7 +114,11 @@ def codex(rows: Iterable[Row]) -> Iterator[Row]:
             if kind == "message":
                 events.extend(message(payload["role"], payload["content"], stream="item", **meta))
             elif kind in ("function_call", "custom_tool_call"):
-                events.append({"event": "tool", "name": payload.get("name"), **meta})
+                name = payload.get("name")
+                tool: Row = {"event": "tool", "name": name, **meta}
+                if include_questions and name in ("request_user_input", "request_user_input_async"):
+                    tool["questions"] = list(questions(payload.get("arguments")))
+                events.append(tool)
         for event in events:
             if (
                 previous is not None

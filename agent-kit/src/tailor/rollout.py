@@ -112,4 +112,4 @@ def preview(boundary: Boundary, skill: str | None) -> str:
         message = "Bookmarked evidence has changed."
         raise ReviewError(message)
     rows = (obj(json.loads(line)) for line in data.splitlines())
-    return prepare("codex", codex(rows), 1, None, skill)
+    return prepare("codex", codex(rows, include_questions=True), 1, None, skill)

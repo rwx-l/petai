@@ -11,6 +11,40 @@ from tailor import ReviewError
 from tailor.rollout import capture, preview
 
 
+@pytest.mark.parametrize(
+    ("name", "field"),
+    [("request_user_input", "question"), ("request_user_input_async", "title")],
+)
+def test_question_context(rollout: Path, name: str, field: str) -> None:
+    """The reviewer can read structured questions in their original order.
+
+    Why: two identical tool names alone cannot show what the agent asked.
+    How: mix two questions with a secret prompt and an unrelated tool call.
+    Covers: public question text and options, tool metadata and private arguments.
+    Not covered: questions outside the captured conversation.
+    """
+    prompts = ["Which name for the first file?", "Which name for the second file?"]
+    with rollout.open("a") as stream:
+        for tool in (name, "exec_command"):
+            # Only a question tool should expose its public prompts.
+            options = ["One", "Two"] if field == "title" else [{"label": "One"}, {"label": "Two"}]
+            questions: list[dict[str, object]] = [
+                {field: prompt, "options": options} for prompt in prompts
+            ]
+            questions.append({field: "Hidden prompt", "isSecret": True})
+            arguments = json.dumps({"questions": questions, "other": "Hidden detail"})
+            payload = {"type": "function_call", "name": tool, "arguments": arguments}
+            stream.write(json.dumps({"type": "response_item", "payload": payload}) + "\n")
+
+    # Reopen the saved point through the same preview the CLI uses.
+    output = preview(capture(Path.cwd()), None)
+    *_, question, command = map(json.loads, output.splitlines())
+    assert question["questions"] == [{"text": text, "options": ["One", "Two"]} for text in prompts]
+    assert "Hidden" not in output
+    assert command["name"] == "exec_command"
+    assert "questions" not in command
+
+
 def test_boundaries(rollout: Path) -> None:
     """A review ends at the last complete record at capture, even after resume.
 
