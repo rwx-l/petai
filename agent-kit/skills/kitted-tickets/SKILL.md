@@ -187,8 +187,9 @@ it is part of the requirement, such as a configuration path users rely on.
 
 - **Title** — State the outcome as done, such as "Reports export to CSV".
 - **Why** — Explain why the work matters. Include constraints, assumptions
-  and agreed decisions the agent cannot infer from the repository. Link
-  relevant records in `decisions` instead of repeating their reasoning.
+  and agreed decisions the agent cannot infer from the repository.
+  [Check decision links](#check-decision-links) and use `decisions`
+  instead of repeating the reasoning.
 - **Acceptance criteria** — Give a concrete action and an observable result,
   such as "`app export --csv` writes a header row". Include only checks
   specific to this ticket. Omit routine checks and reminders already
@@ -204,6 +205,25 @@ it is part of the requirement, such as a configuration path users rely on.
 
 Before committing, check that someone with the repository, the ticket and
 any listed user input can complete and verify the work without the conversation.
+
+## Check decision links
+
+When you create or revise a ticket or review a backlog, search for
+decisions about the outcome and its constraints. Read every linked
+record and any others the search turns up. Follow replacements and
+check which choice is in force.
+
+For each record, ask which choice the work implements, tests or reopens,
+or which requirement the choice constrains. Shared terms alone are
+insufficient. A ticket can have several applicable records or none.
+Flag missing and unsupported links during review. Correct them when
+editing the ticket.
+
+Treat proposals as open choices. Flag conflicts with accepted decisions
+and unresolved choices that constrain future work or are costly to undo.
+After a split, merge or change in scope or order, repeat the check for
+each affected ticket. Recheck prerequisites and references from other
+tickets too.
 
 ## Break down a feature
 
