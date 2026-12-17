@@ -5,9 +5,6 @@ description: Review current skills on request using this exchange or a selected 
 
 # Tailor
 
-Start only when the user asks to assess the guidance. Otherwise, handle
-a correction and continue the task, or answer a question about the work.
-
 ## Choose the evidence
 
 - **Current exchange.** Use the messages in context. Cite the request,
