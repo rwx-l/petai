@@ -262,12 +262,25 @@ def test_filter_before_archive(rollout: Path) -> None:
     Not covered: secrets without a recognisable marker.
     """
     changes = {"src/lib.py": {"unified_diff": "+password=Hidden"}, ".env": {"content": "Hidden"}}
+    call = {
+        "type": "function_call",
+        "name": "request_user_input_async",
+        "call_id": "ask",
+        "arguments": json.dumps(
+            {"questions": [{"title": "Timezone?"}, {"title": "Hidden", "isSecret": True}]}
+        ),
+    }
+    answers = [
+        {"questionItemId": json.dumps(["request_user_input_async", "ask", i]), "answer": text}
+        for i, text in enumerate(["UTC", "Hidden", "Hidden"])
+    ]
     reply = (
         "<send_user_message_question_reply>"
-        + json.dumps([{"answer": "UTC"}])
+        + json.dumps(answers)
         + "</send_user_message_question_reply>"
     )
     with rollout.open("a") as stream:
+        stream.write(json.dumps({"type": "response_item", "payload": call}) + "\n")
         stream.write(
             json.dumps(
                 {
@@ -350,3 +363,15 @@ def test_question_answers() -> None:
     }
     rows = visible(opencode_messages([{"type": "assistant", "content": [block]}]))
     assert rows == [{"event": "question", "text": "Timezone?"}, {"event": "user", "text": "UTC"}]
+
+
+def test_mid_reply_answer() -> None:
+    """A new hook sees choices on both sides of a question tool's answer.
+
+    Why: only considering the last user record would drop the first choice.
+    How: pass old history, a new request, a choice, a question, an answer and a choice.
+    Covers: the first review boundary for hosts without explicit turn markers.
+    Not covered: abandoned questions.
+    """
+    events = ["user", "assistant", "user", "edit", "question", "user", "assistant"]
+    assert archive.reply_start([{"event": event} for event in events]) == 4

@@ -40,6 +40,23 @@ def digests(rows: list[Row]) -> Iterator[str]:
         yield digest.hexdigest()
 
 
+def reply_start(rows: list[Row]) -> int:
+    """A question tool's answer can arrive before the agent finishes its reply."""
+    pending = 0
+    start = 1
+    for i, row in enumerate(rows, 1):
+        if row.get("turn_start"):
+            return i
+        if row["event"] == "question":
+            pending += 1
+        elif row["event"] == "user":
+            if pending:
+                pending -= 1
+            else:
+                start = i + 1
+    return start
+
+
 def append(
     db: sqlite3.Connection,
     project: str,
@@ -83,10 +100,7 @@ def append(
     # A newly enabled hook can see earlier turns. Only classify the completed reply.
     first = count + 1
     if count == 0:
-        first = next(
-            (i for i, r in enumerate(rows, 1) if r.get("turn_start")),
-            max((i + 1 for i, r in enumerate(rows, 1) if r["event"] == "user"), default=1),
-        )
+        first = reply_start(rows)
     if first > len(rows):
         return None
     job = uuid7().hex

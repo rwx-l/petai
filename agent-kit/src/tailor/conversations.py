@@ -134,14 +134,7 @@ def visible(records: Iterable[Row]) -> list[Row]:
             ("<environment_context>", "# AGENTS.md instructions")
         ):
             continue
-        if event == "user" and text.startswith("<send_user_message_question_reply>"):
-            body = text.removeprefix("<send_user_message_question_reply>").removesuffix(
-                "</send_user_message_question_reply>"
-            )
-            for answer in parts(json.loads(body)):
-                if isinstance(value := answer.get("answer"), str):
-                    rows.append({"event": "user", "text": redact(value)})
-        elif text.strip():
+        if text.strip():
             rows.append({"event": event, "text": redact(text)})
     return rows
 

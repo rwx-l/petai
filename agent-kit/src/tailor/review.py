@@ -135,7 +135,45 @@ def codex_tool(payload: Row, pending: dict[str, set[str]] | None, meta: Row) -> 
             yield from question_answers(payload.get("output"), allowed, meta)
 
 
+def async_questions(payload: Row, allowed: set[tuple[str, int]]) -> None:
+    call = payload.get("call_id")
+    if payload.get("name") != "request_user_input_async" or not isinstance(call, str):
+        return
+    items = tool_data(payload.get("arguments")).get("questions")
+    if isinstance(items, list):
+        for i, item in enumerate(items):
+            if (
+                isinstance(item, dict)
+                and item.get("title")
+                and not (item.get("isSecret") or item.get("is_secret"))
+            ):
+                allowed.add((call, i))
+
+
+def public_answers(event: Row, allowed: set[tuple[str, int]]) -> Iterator[Row]:
+    text = str(event.get("text"))
+    tag = "<send_user_message_question_reply>"
+    if event["event"] != "user" or not text.startswith(tag):
+        yield event
+        return
+    body = text.removeprefix(tag).strip().removesuffix("</send_user_message_question_reply>")
+    for item in parts(json.loads(body)):
+        match json.loads(str(item.get("questionItemId", "null"))):
+            case ["request_user_input_async", str() as call, int() as i] if type(i) is int:
+                if (call, i) in allowed and isinstance(item.get("answer"), str):
+                    allowed.remove((call, i))
+                    yield {**event, "text": item["answer"]}
+
+
 def codex(rows: Iterable[Row], *, include_questions: bool = False) -> Iterator[Row]:
+    allowed: set[tuple[str, int]] = set()
+    for event in codex_events(rows, include_questions, allowed):
+        yield from public_answers(event, allowed)
+
+
+def codex_events(
+    rows: Iterable[Row], include_questions: bool, allowed: set[tuple[str, int]]
+) -> Iterator[Row]:
     # Pair adjacent mirrors once. The stream can change mid-session on upgrade.
     previous: Row | None = None
     pending: dict[str, set[str]] | None = {} if include_questions else None
@@ -154,6 +192,7 @@ def codex(rows: Iterable[Row], *, include_questions: bool = False) -> Iterator[R
             if kind == "message":
                 events.extend(message(payload["role"], payload["content"], stream="item", **meta))
             else:
+                async_questions(payload, allowed)
                 events.extend(codex_tool(payload, pending, meta))
         for event in events:
             if (
