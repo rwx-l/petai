@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from uuid import uuid7
 
-from tailor import ReviewError
+from tailor import ReviewError, semantic
 from tailor.review import Row, prepare
 
 
@@ -22,6 +22,9 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     db.execute("""CREATE TABLE IF NOT EXISTS records (
         chat TEXT, n INTEGER, event TEXT, text TEXT, digest TEXT,
         PRIMARY KEY(chat,n)
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS minilm (
+        chat TEXT, n INTEGER, vector BLOB CHECK(length(vector)=1536), PRIMARY KEY(chat,n)
     )""")
     db.execute("""CREATE TABLE IF NOT EXISTS reviews (
         id TEXT PRIMARY KEY, chat TEXT, first INTEGER, last INTEGER, created TEXT,
@@ -184,11 +187,10 @@ def related(db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row]) -> list[s
     terms = keywords(
         " ".join(str(r["text"]) for r in rows if r["event"] in ("question", "assistant"))
     )
-    if not terms:
-        return []
     candidates = db.execute(
         """
-        SELECT r.chat,r.n,r.text,p.text AS prompt FROM records r
+        SELECT r.chat,r.n,r.text,p.text AS prompt,m.vector FROM records r
+        LEFT JOIN minilm m ON m.chat=r.chat AND m.n=r.n
         JOIN chats c ON r.chat=c.id
         LEFT JOIN records p ON p.chat=r.chat AND p.n=r.n-1 AND p.event IN ('question','assistant')
         WHERE c.project=? AND r.chat<>? AND r.event='user' AND r.rowid <
@@ -196,24 +198,28 @@ def related(db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row]) -> list[s
         ORDER BY r.rowid DESC
     """,
         (job["project"], job["chat"], job["chat"], job["last"]),
-    )
+    ).fetchall()
+    similarities = semantic.scores(db, rows, candidates)
 
     # Weight rare shared terms above generic project vocabulary. On ties prefer
     # the newer answer. A retrieval match alone never makes a bookmark.
     matches = []
     frequency: Counter[str] = Counter()
-    for row in candidates:
+    for row, similarity in zip(candidates, similarities, strict=True):
         shared = terms & keywords(row["text"] + " " + (row["prompt"] or ""))
-        if shared:
+        if shared or similarity >= 0.32:
             frequency.update(shared)
-            matches.append((row, shared))
+            matches.append((row, shared, similarity))
 
-    def score(match: tuple[sqlite3.Row, set[str]]) -> float:
-        return math.fsum(math.log1p(len(matches) / frequency[w]) for w in match[1])
+    def score(match: tuple[sqlite3.Row, set[str], float]) -> float:
+        lexical = math.fsum(math.log1p(len(matches) / frequency[w]) for w in match[1])
+        # Bound the lexical contribution so a long answer with incidental
+        # keyword hits cannot crowd out a short paraphrase.
+        return lexical / (3 + lexical) + 2 * max(0.0, match[2])
 
     results = []
     size = 0
-    for candidate, _ in sorted(matches, key=score, reverse=True):
+    for candidate, _, _ in sorted(matches, key=score, reverse=True):
         length = len(candidate["text"]) + len(candidate["prompt"] or "")
         if size + length <= 16000:
             results.append(candidate)

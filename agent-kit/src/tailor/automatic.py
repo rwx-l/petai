@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from uuid import uuid7
 
-from tailor import ReviewError, archive
+from tailor import ReviewError, archive, semantic
 from tailor.bookmarks import storage
 from tailor.recognition import Occasion, recognise
 from tailor.review import Row
@@ -51,7 +51,13 @@ def status() -> str:
             )
         )
         return json.dumps(
-            {"enabled": enabled(db), "chats": chats, "reviews": counts, "errors": reasons}
+            {
+                "enabled": enabled(db),
+                "chats": chats,
+                "reviews": counts,
+                "errors": reasons,
+                "local_encoder": semantic.installed(),
+            }
         )
 
 
@@ -270,6 +276,7 @@ def forget(chat: str, *, apply: bool) -> str:
                 ("archive:" + chat,),
             )
             db.execute("DELETE FROM bookmarks WHERE path=?", ("archive:" + chat,))
+            db.execute("DELETE FROM minilm WHERE chat=?", (chat,))
             db.execute("DELETE FROM records WHERE chat=?", (chat,))
             db.execute("DELETE FROM reviews WHERE chat=?", (chat,))
             db.execute("DELETE FROM chats WHERE id=?", (chat,))
