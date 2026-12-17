@@ -15,6 +15,7 @@ from typing import TextIO
 from uuid import uuid7
 
 from claude_agent_sdk import __version__
+from tailor.hosts import completed_petai
 from tailor.project import project_root
 
 from petai.redaction import redact
@@ -95,6 +96,8 @@ class Transcript:
         self.record(
             "assistant", turn=turn, text=redact(reply), status=status, model=model, usage=usage
         )
+        if status == "completed":
+            completed_petai(self.id)
 
 
 def lock_writer(stream: TextIO) -> None:

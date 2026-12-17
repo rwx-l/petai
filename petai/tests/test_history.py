@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tailor import automatic
+from tailor.review import Row
 
 from petai.history import directory, history, new_transcript
 from petai.subscription import ChatError
@@ -98,7 +100,8 @@ def test_untrusted_paths(isolated: Path) -> None:
     assert list(history(None)) == []
 
 
-def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("in_home", [True, False])
+def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch, in_home: bool) -> None:
     """History follows a worktree, including linked worktrees with a .git file.
 
     Why: a different project must not be offered the operator's earlier conversation.
@@ -106,10 +109,15 @@ def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Covers: sharing within one root and rejecting a known ID from another project.
     Not covered: moving the worktree or replacing the directory at the same path.
     """
-    (isolated / ".git").mkdir()
+    root = isolated if in_home else isolated / "project"
+    (root / ".git").mkdir(parents=True)
+    if in_home:
+        # An empty HOME/.git can also be an environment placeholder.
+        (root / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    monkeypatch.chdir(root)
     with new_transcript() as log:
         log.user(1, "first project")
-    subdir = isolated / "app"
+    subdir = root / "app"
     subdir.mkdir()
     monkeypatch.chdir(subdir)
     assert list(history(None)) == [log.id]
@@ -160,3 +168,37 @@ def test_refuse_bad_history(damage: str, isolated: Path) -> None:
     with pytest.raises(ChatError), new_transcript(log.id):
         pytest.fail("invalid transcript accepted")
     assert path.read_text() == text
+
+
+def test_tailor_after_save(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only a completed, saved reply can start an enabled Tailor review.
+
+    Why: a failure in optional capture must leave the operator's chat usable.
+    How: substitute the submission boundary, then resume after enabling capture.
+    Covers: opt-in, saved context, filtering, interrupted output and worker failure.
+    Not covered: a real reviewer or model account.
+    """
+    calls: list[list[Row]] = []
+
+    def submit(project: Path, source: str, session: str, rows: list[Row]) -> None:
+        assert (project, source, session) == (isolated, "petai", log.id)
+        calls.append(rows)
+        raise OSError
+
+    monkeypatch.setattr(automatic, "submit", submit)
+    with new_transcript() as log:
+        log.user(1, "Use UTC. [[private:Hidden]]")
+        log.assistant(1, "Understood.", "completed", None, {})
+    assert calls == []
+    automatic.configure(True)
+    with new_transcript(log.id) as resumed:
+        resumed.user(2, "Try it.")
+        resumed.assistant(2, "Hidden", "interrupted", None, {})
+        assert calls == []
+        resumed.user(3, "Again.")
+        resumed.assistant(3, "Which timezone?", "completed", None, {})
+    assert len(calls) == 1
+    assert "Hidden" not in json.dumps(calls)
+    assert calls[0][0]["text"] == "Use UTC. [redacted]"
+    assert calls[0][-1]["text"] == "Which timezone?"
+    assert json.loads(list(history(log.id))[-1])["status"] == "completed"

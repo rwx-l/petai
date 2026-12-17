@@ -59,6 +59,20 @@ Earlier unscoped files stay in the parent directory for manual inspection.
 Keep this directory private (0700, files 0600). Choose a trusted state directory outside the
 repository. Files remain until you remove them. Review them before sharing.
 
+### Optional automatic bookmarks
+
+If you enable [Tailor automatic capture](../agent-kit/README.md#bookmark-the-conversation)
+on this machine, each completed saved reply queues a separate Codex
+review. It sends the filtered conversation and relevant earlier answers
+from this project to OpenAI under your ChatGPT account settings. This
+uses ChatGPT plan usage and may consume credits. Petai's Claude session
+still runs with its usual subscription checks and hooks disabled.
+
+Use `uv run petai chat --no-save` to exclude a session or
+`uv run tailor auto disable` to turn off future reviews across hosts.
+Tailor retains its own private local copy even if you remove the Petai
+file. Use `uv run tailor chats` to find its archive ID.
+
 ### Resume a saved conversation
 
 Review the transcript first. Run `uv run petai chat --resume ID` in the
