@@ -1,13 +1,13 @@
 # Agent Kit
 
-The [skill directories](../.agents/skills/) are the source. Each contains
-a `SKILL.md` and any assets it needs. Petai uses these files directly.
-The links in [Claude Code's directory](../.claude/skills/) resolve to
-the same files.
+The [skills directory](skills/) holds the source for every skill. Each
+folder contains a `SKILL.md` and any assets it needs. The repository's
+`.agents/skills` and `.claude/skills` symlinks point here so Codex and
+Claude Code see the same files.
 
 ## Tailor
 
-Use [kitted-tailor](../.agents/skills/kitted-tailor/SKILL.md)
+Use [kitted-tailor](skills/kitted-tailor/SKILL.md)
 to review a correction from one saved conversation. Run `tailor` offline
 from the project whose skills you want to review.
 
@@ -48,10 +48,9 @@ repository root. This installs the `tailor` command.
 ## Working here
 
 See the [Agent Kit backlog](tickets/) and [authoring guidance](AGENTS.md).
-Give each new skill's folder and front matter the same name.
-Add a relative link from
-`.claude/skills/<name>` to `../../.agents/skills/<name>`. Verify both
-paths from a fresh checkout with symlink support.
+Add a skill under `skills/<name>/` and use the same name in its front
+matter. Both discovery links cover the whole directory. Verify them
+from a fresh checkout with symlink support.
 
 Do not install this repository into itself or track these skills as
 external dependencies in a lockfile. An installation in another project

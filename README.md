@@ -6,13 +6,13 @@ maintains Agent Kit, the reusable instructions used to develop it.
 | Area | Start here | Tickets | Decisions |
 | --- | --- | --- | --- |
 | Workbench | [Petai](petai/) | [Petai backlog](petai/tickets/) | [Application decisions](petai/docs/adr/) |
-| Reusable development guidance | [Agent Kit](agent-kit/) · [Skill sources](.agents/skills/) | [Agent Kit backlog](agent-kit/tickets/) | [Agent Kit decisions](agent-kit/docs/adr/) |
+| Reusable development guidance | [Agent Kit](agent-kit/) · [Skill sources](agent-kit/skills/) | [Agent Kit backlog](agent-kit/tickets/) | [Agent Kit decisions](agent-kit/docs/adr/) |
 | Shared work | [Contributor guide](AGENTS.md) | [Ticket conventions](AGENTS.md#tickets) | [Repository decisions](docs/adr/) |
 
-Each branch contains its own skill sources. Claude Code reaches the
-same files through relative links in [`.claude/skills/`](.claude/skills/).
-Use a checkout with symlink support. There is no separate Agent Kit
-installation step for this repository.
+Edit skills in [`agent-kit/skills/`](agent-kit/skills/). Codex and Claude
+Code discover them through the relative symlinks `.agents/skills` and
+`.claude/skills`. A checkout with symlink support needs no separate
+skill installation.
 
 Petai is available under its [MIT license](LICENSE). The reusable skills
 retain the [Agent Kit MIT license](agent-kit/LICENSE).
