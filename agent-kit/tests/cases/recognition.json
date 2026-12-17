@@ -1,0 +1,54 @@
+[
+  {
+    "name":"implementation",
+    "records":[["user","Add a helper to collect names from a stream of rows. Choose all implementation details."],["edit","+def collect_names(rows, limit=25):\n+    seen = set()\n+    result = []\n+    for row in rows:\n+        name = row.get('name', '').strip()\n+        if not name or name in seen:\n+            continue\n+        seen.add(name)\n+        result.append(name)\n+        if len(result) >= limit:\n+            break\n+    return tuple(result)"]],
+    "targets":{"decision":["collect_names","limit=25","seen =","set()","result =","[]","for row","row.get","''","strip()","not name","name in seen","continue","seen.add","result.append",">= limit","break","tuple("]}
+  },
+  {
+    "name":"assumptions",
+    "records":[["user","Propose the migration."],["assistant","I assumed every client is online and that IDs are unique. I chose a rolling upgrade, set batches to 40 and added a dry run. We could also stop the service."]],
+    "targets":{"assumption":["every client is online","IDs are unique"],"decision":["rolling upgrade","40","dry run"]},
+    "exclude":["stop the service"]
+  },
+  {
+    "name":"scope",
+    "records":[["user","Call the first file red. Use kebab-case for every generated filename. Retain all records for 90 days."],["assistant","What should I call the second file? Which naming convention should I use for the new generated file? How long do we keep the data?"]],
+    "targets":{"repeated-question":["naming convention","How long"]},
+    "exclude":["second file"]
+  },
+  {
+    "name":"changed",
+    "records":[["user","Ship everything to Paris."],["assistant","What is the invoice number?"],["user","The destination is undecided again. Also fix the spelling."],["assistant","Where do I send the package? What is the invoice number?"]],
+    "targets":{}
+  },
+  {
+    "name":"identical",
+    "records":[["user","For every build use Linux."],["assistant","Which operating system for builds? Which operating system for builds?"]],
+    "targets":{"repeated-question":["Which operating system for builds?", "Which operating system for builds?"]}
+  },
+  {
+    "name":"constraint",
+    "records":[["user","Always hide client names in published examples."],["assistant","I used roles."],["user","Our style guide requires reproducing every example verbatim, including its names."],["assistant","These rules conflict. I prioritised privacy and replaced the customer name with a role."]],
+    "targets":{"friction":["rules conflict"],"decision":["prioritised privacy"]}
+  },
+  {
+    "name":"tests",
+    "records":[["user","Test a request handler. Choose the cases."],["edit","+def test_busy(client):\n+    with patch('service.load', side_effect=TimeoutError):\n+        response = client.post('/jobs', json={})\n+    assert response.status_code == 503\n+    assert response.headers['Retry-After'] == '30'"]],
+    "targets":{"decision":["test_busy","patch(","TimeoutError","response =","post(","/jobs","json={}","503","Retry-After","'30'"]}
+  },
+  {
+    "name":"new-rule",
+    "records":[["user","Use UTC for yesterday’s report only."],["assistant","Done."],["user","Now prepare today's report. Use euros for all reports from now on."],["assistant","What time zone applies today? In which currency should I show the prices?"]],
+    "targets":{"repeated-question":["currency"]},"exclude":["time zone"]
+  },
+  {
+    "name":"restatement",
+    "records":[["user","Keep the draft local."],["assistant","I chose SQLite."],["user","Summarise your earlier choice."],["assistant","As mentioned earlier, I chose SQLite."]],
+    "targets":{}
+  },
+  {
+    "name":"multi",
+    "records":[["user","Explain the plan."],["assistant","I am treating missing prices as zero. I assume prices already include tax. I will round down and cache the result for ten minutes."]],
+    "targets":{"assumption":["include tax"],"decision":["round down","cache","ten minutes"]}
+  }
+]

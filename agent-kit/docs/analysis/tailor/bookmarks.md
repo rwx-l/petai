@@ -31,14 +31,22 @@ disabled. It receives the conversation as data. It cannot edit guidance.
    Reuse stored records for every bookmark. Source expiry leaves them
    available. Refuse a rewritten prefix instead of joining unrelated text.
 2. Search earlier user messages and their preceding questions in the same
-   project. Weight rare shared words more highly, break ties by arrival
-   order and send at most 20 matching exchanges within 16,000 characters.
-   The limit reduces unrelated disclosure. It can miss synonyms or a
-   superseding answer. Imported record order reflects ingestion.
+   project. Use the original question when responses to multiple
+   prompts arrive together or late. Combine rare word matches with
+   cosine similarity from [local MiniLM](../../../integrations/encoder/README.md).
+   The first search computes missing vectors for this project. The
+   model reads up to 256 tokens, with up to 600 characters each from
+   the end of the prompt and start of the answer. A score of 0.32
+   admits a candidate even without shared words. This is a retrieval
+   heuristic. The English model and limits can miss relevant answers.
+   Return up to 20 exchanges within 16,000 characters. Ties favour
+   recent arrivals. Import order need not reflect conversation dates.
 3. Ask the model to compare meaning, scope and superseding instructions.
    Favour recall for small choices. Require a distinct literal quote in a
    new record and an earlier user answer for a repeated question.
-   Reject invented quotes, wrong speakers and duplicate locations. A
+   Distinguish occurrences of identical text. Two choices may use
+   the same evidence when their labels differ. Reject invented quotes,
+   ordinary questions mislabelled as decisions and wrong speakers. A
    valid quote proves where to look. The reviewer can still misread it.
 4. Opening an ID verifies its prefix digest and points to the span in the
    complete containing record. Resolution records a human-directed
@@ -53,3 +61,54 @@ and count spurious repeats separately. Check that replay creates no
 extra calls, earlier IDs exclude follow-ups and unrelated projects
 contribute no answers. A small smoke test cannot estimate recall in
 everyday work.
+
+## Synthetic measurements for T008
+
+From `agent-kit/`, run `uv run python tests/cases/cli.py` for offline
+retrieval. The [input pairs](../../../tests/cases/retrieval.json) each
+compete against the other eleven exchanges. Use a clean home without
+the optional encoder to measure lexical retrieval alone.
+
+With account authorisation, append `--live` to score the first ten
+[recognition cases](../../../tests/cases/recognition.json) or
+`--live --holdout` for the second ten [examples](../../../tests/cases/holdout.json).
+Each command makes ten ChatGPT review requests. No project history is
+read. Review unexpected matches manually. A target requires the right
+category and a quote overlapping at least half its labelled span.
+Each bookmark can satisfy one target. The labels cover specific details,
+so this measures coverage of those details. It cannot estimate the
+precision of all emitted bookmarks.
+
+| Reviewer | First set | Second set |
+| --- | ---: | ---: |
+| Before changes | 41/44 | — |
+| Separate occurrence and implementation detail checks | 44/44 | 31/32 |
+| Repeat run | 43/44 | 31/32 |
+| With clarification guard | 44/44 | 32/32 |
+
+The second set was written after the first prompt revision. Two runs
+found separate choices for the OS and image version within
+`ubuntu-latest`. Neither quote covered half the combined label. Another
+run selected `get` within `row.get`. The final run produced 146 marks
+for 76 required spans, including other small choices and inferred
+assumptions. All nine required repeated questions were found. Two
+earlier runs had classified ordinary questions as decisions. The
+clarification guard rejects those cases. Selection can vary between
+runs even with a fixed prompt.
+
+### Finding an answer and recognising a repeat
+
+Lexical search found 1 of 12 intended answers. The optional encoder
+ranked all 12 first. A separate end-to-end test used the same questions
+with a fresh local database, synthetic earlier Claude exchanges and new
+OpenCode questions. It included an unrelated project and three controls
+about a different chapter, deployment environment or module. Ten
+questions linked to the intended answer and no control was flagged.
+
+The reviewer saw the relevant candidates for both misses. A rule for
+naming branches might not apply to every Git ref. Reporting crashes
+and routing error alerts may have different destinations. Keep these
+cases in the results. Treating every related subject as a repeat would
+also capture legitimate questions. Neither these examples nor a high
+span score guarantee coverage of other domains, languages or implicit
+choices.

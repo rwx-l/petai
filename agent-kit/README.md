@@ -90,6 +90,15 @@ as untrusted. After inspection, `resolve` stores the finding, reason and
 verification method and removes the ID from pending work. Reopen it to
 see the inspection history.
 
+### Matching earlier answers
+
+An optional [local MiniLM installation](integrations/encoder/README.md)
+helps Tailor recognise paraphrases across conversations. It compares
+questions with earlier exchanges within the project on the machine.
+Tailor caches vectors with the chat and deletes them with it. The
+reviewer still checks whether the earlier answer applies.
+Without the helper, search uses shared words.
+
 ### Retention and limits
 
 Tailor stores a shared copy per chat in

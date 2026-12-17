@@ -1,0 +1,14 @@
+[
+ ["When should stale accounts be removed?", "After ninety days.", "How long do we retain inactive users?"],
+ ["Where are backup copies stored?", "In the Lisbon datacenter.", "What location holds our disaster recovery snapshots?"],
+ ["Who can authorise a deployment?", "Only the release manager.", "Whose approval is needed to ship?"],
+ ["Which language should the help pages use?", "Spanish throughout.", "What locale is required for documentation?"],
+ ["What is our response to exhausted retries?", "Give up and show a warning.", "How should we handle running out of attempts?"],
+ ["Do we charge customers annually?", "No. Monthly.", "What's the billing frequency?"],
+ ["How do we label new branches?", "Use the ticket number.", "What naming convention applies to git refs?"],
+ ["Where should crashes be reported?", "In the incident tracker.", "Which destination receives error alerts?"],
+ ["How private must client information be?", "Always remove personal identifiers.", "Should customer details be anonymised?"],
+ ["What should the app do when disconnected?", "Keep working locally.", "Is offline mode required?"],
+ ["What is the deadline for launch?", "Next Wednesday.", "When are we going live?"],
+ ["Which time zone applies to exports?", "Always UTC.", "Which timezone should the next export use?"]
+]
