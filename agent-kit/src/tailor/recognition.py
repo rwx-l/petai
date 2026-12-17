@@ -28,7 +28,18 @@ Records tagged other_exchange are separate earlier exchanges in this project. On
 - friction: conflicting instructions. discovery: a verified reusable result.
   A correction alone is never an occasion. Look for the choice or conflict it reveals.
 Prefer recall when uncertain about importance. One result per choice, even in one edit.
-For each give the record number and a short unique exact contiguous quote identifying it.
+Scan every new sentence and added line. For each assignment consider the specific
+identifier, representation and initial value independently. For a call, check the
+method, path, arguments, defaults and error handling. For tests check names, setup,
+branches, boundaries and expected values. Do not credit deleted or unchanged code.
+Distinguish explicit decisions from uncertain assumptions and hypothetical alternatives.
+Before returning check each detail has its own evidence. Do not merge two choices
+just because the evidence overlaps. Do not create redundant descriptions of a choice.
+For each give the record number and the shortest exact contiguous quote that
+identifies that particular detail. Use the identifier itself for a naming choice.
+Include occurrence, the 1-based occurrence of this exact quote in that record.
+If the same question was asked twice, emit two results with separate occurrences.
+Do not include surrounding choices in a quote or use line numbers as quote text.
 For repeated-question cite the earlier user answer record and exact answer_quote.
 Otherwise answer is 0 and answer_quote is empty. Never quote redacted data.
 Give each occasion a brief, non-sensitive label describing the choice or question.
@@ -40,6 +51,7 @@ _FIELDS = {
     "kind": {"type": "string", "enum": list(KINDS)},
     "record": {"type": "integer"},
     "quote": {"type": "string"},
+    "occurrence": {"type": "integer"},
     "answer": {"type": "integer"},
     "answer_quote": {"type": "string"},
     "label": {"type": "string"},
@@ -72,6 +84,22 @@ class Occasion:
     label: str
 
 
+def position(text: str, quote: str, occurrence: object) -> int | None:
+    if not quote.strip() or "[redacted]" in quote:
+        return None
+    if occurrence is None:
+        return text.index(quote) if text.count(quote) == 1 else None
+    if type(occurrence) is not int or not 1 <= occurrence <= len(text) // len(quote):
+        return None
+    start = 0
+    for _ in range(occurrence):
+        found = text.find(quote, start)
+        if found < 0:
+            return None
+        start = found + len(quote)
+    return start - len(quote)
+
+
 def anchor(rows: list[Row], first: int, item: Row) -> Occasion | None:
     match item:
         case {
@@ -88,7 +116,8 @@ def anchor(rows: list[Row], first: int, item: Row) -> Occasion | None:
         return None
     row = rows[record - 1]
     text = str(row["text"])
-    if not quote.strip() or text.count(quote) != 1 or "[redacted]" in quote:
+    start = position(text, quote, item.get("occurrence"))
+    if start is None:
         return None
     if kind == "repeated-question":
         if row["event"] not in ("question", "assistant") or not 0 < answer < record:
@@ -103,7 +132,6 @@ def anchor(rows: list[Row], first: int, item: Row) -> Occasion | None:
             return None
     elif answer or prior or (row["event"] == "user" and kind != "friction"):
         return None
-    start = text.index(quote)
     label = item.get("label")
     description = redact(label) if isinstance(label, str) and label.isprintable() else ""
     return Occasion(kind, record, start, start + len(quote), answer, description[:80])
@@ -117,7 +145,9 @@ def validate(rows: list[Row], first: int, output: Row) -> list[Occasion]:
     for item in items:
         mark = anchor(rows, first, obj(item))
         if mark is not None:
-            matches.setdefault((mark.record, mark.start, mark.end, mark.kind), mark)
+            # Two implementation choices can have the same short literal.
+            detail = mark.label.casefold() if mark.kind == "decision" else ""
+            matches.setdefault((mark.record, mark.start, mark.end, mark.kind, detail), mark)
     return [matches[key] for key in sorted(matches)]
 
 

@@ -85,3 +85,37 @@ def test_new_records_only(exchange: list[Row]) -> None:
         ),
     )
     assert [(m.record, m.answer) for m in marks] == [(3, 1)]
+
+
+def test_occurrences() -> None:
+    """Two identical questions and two choices in one assignment all survive.
+
+    Why: a unique-quote requirement used to drop real repeats and collapse choices.
+    How: provide occurrence numbers, a retry and two labels for one expression.
+    Covers: independent anchors, deduplication and invalid occurrence rejection.
+    Not covered: whether the model labels each choice correctly.
+    """
+    rows: list[Row] = [
+        {"event": "user", "text": "Use UTC."},
+        {"event": "assistant", "text": "Zone? Zone?"},
+        {"event": "edit", "text": "result = []"},
+    ]
+    question = {
+        "record": 2,
+        "kind": "repeated-question",
+        "quote": "Zone?",
+        "answer": 1,
+        "answer_quote": "UTC",
+    }
+    choice = {
+        "record": 3,
+        "kind": "decision",
+        "quote": "[]",
+        "answer": 0,
+        "answer_quote": "",
+        "occurrence": 1,
+    }
+    items = [{**question, "occurrence": i} for i in [1, 2, 2, 0, 3, True]]
+    items.extend([{**choice, "label": s} for s in ["Use list", "Start empty", "Use list"]])
+    marks = validate(rows, 2, {"occasions": items})
+    assert [(m.record, m.start) for m in marks] == [(2, 0), (2, 6), (3, 9), (3, 9)]
