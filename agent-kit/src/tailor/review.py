@@ -72,23 +72,29 @@ def claude(row: Row) -> Iterator[Row]:
     yield from message(row["type"], msg["content"], at=row.get("timestamp"), model=msg.get("model"))
 
 
+def tool_data(value: object) -> Row:
+    if not isinstance(value, str):
+        return {}
+    try:
+        return obj(json.loads(value))
+    except ValueError, TypeError, RecursionError:
+        return {}
+
+
 def questions(arguments: object) -> Iterator[Row]:
     """Recover user-facing prompts without exposing arbitrary tool arguments."""
-    if not isinstance(arguments, str):
+    items = tool_data(arguments).get("questions")
+    if not isinstance(items, list):
         return
-    try:
-        data = json.loads(arguments)
-    except ValueError, RecursionError:
-        return
-    if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
-        return
-    for item in data["questions"]:
+    for item in items:
         if not isinstance(item, dict) or item.get("isSecret") or item.get("is_secret"):
             continue
         text = item.get("question", item.get("title"))
         if not isinstance(text, str) or not text.strip():
             continue
         prompt: Row = {"text": text}
+        if isinstance(item.get("id"), str):
+            prompt["id"] = item["id"]
         options = item.get("options")
         if isinstance(options, list):
             labels = [opt.get("label") if isinstance(opt, dict) else opt for opt in options]
@@ -96,9 +102,43 @@ def questions(arguments: object) -> Iterator[Row]:
         yield prompt
 
 
+def question_answers(output: object, allowed: set[str], meta: Row) -> Iterator[Row]:
+    answers = tool_data(output).get("answers")
+    if not isinstance(answers, dict):
+        return
+    for key, answer in answers.items():
+        if key not in allowed or not isinstance(answer, dict):
+            continue
+        texts = answer.get("answers")
+        if isinstance(texts, list):
+            for text in texts:
+                if isinstance(text, str):
+                    yield {"event": "user", "text": text, "question_id": key, **meta}
+
+
+def codex_tool(payload: Row, pending: dict[str, set[str]] | None, meta: Row) -> Iterator[Row]:
+    kind = payload.get("type")
+    call = payload.get("call_id")
+    if kind in ("function_call", "custom_tool_call"):
+        name = payload.get("name")
+        tool: Row = {"event": "tool", "name": name, **meta}
+        if pending is not None and name in ("request_user_input", "request_user_input_async"):
+            prompts = list(questions(payload.get("arguments")))
+            tool["questions"] = prompts
+            if isinstance(call, str):
+                pending[call] = {key for p in prompts if isinstance(key := p.get("id"), str)}
+        yield tool
+    elif kind == "function_call_output" and pending is not None and isinstance(call, str):
+        # Only expose answers to non-secret prompts from this call.
+        allowed = pending.pop(call, None)
+        if allowed is not None:
+            yield from question_answers(payload.get("output"), allowed, meta)
+
+
 def codex(rows: Iterable[Row], *, include_questions: bool = False) -> Iterator[Row]:
     # Pair adjacent mirrors once. The stream can change mid-session on upgrade.
     previous: Row | None = None
+    pending: dict[str, set[str]] | None = {} if include_questions else None
     model = None
     for index, row in enumerate(rows, 1):
         events: list[Row] = []
@@ -113,12 +153,8 @@ def codex(rows: Iterable[Row], *, include_questions: bool = False) -> Iterator[R
         elif row.get("type") == "response_item":
             if kind == "message":
                 events.extend(message(payload["role"], payload["content"], stream="item", **meta))
-            elif kind in ("function_call", "custom_tool_call"):
-                name = payload.get("name")
-                tool: Row = {"event": "tool", "name": name, **meta}
-                if include_questions and name in ("request_user_input", "request_user_input_async"):
-                    tool["questions"] = list(questions(payload.get("arguments")))
-                events.append(tool)
+            else:
+                events.extend(codex_tool(payload, pending, meta))
         for event in events:
             if (
                 previous is not None

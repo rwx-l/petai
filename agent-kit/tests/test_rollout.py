@@ -45,6 +45,44 @@ def test_question_context(rollout: Path, name: str, field: str) -> None:
     assert "questions" not in command
 
 
+def test_prior_answer(rollout: Path) -> None:
+    """Show whether the user had already answered when the agent asked again.
+
+    Why: a response can be stored as tool output instead of a user message.
+    How: interleave an unrelated tool result with a public and a secret answer.
+    Covers: pairing by call and question ID, order, omission of private results.
+    Not covered: deciding if the earlier answer still applies.
+    """
+    questions = [
+        {"id": "case", "question": "Which naming convention?"},
+        {"id": "token", "question": "Hidden prompt", "isSecret": True},
+    ]
+    answers = {"case": {"answers": ["Use snake_case."]}, "token": {"answers": ["Hidden answer"]}}
+    call = {
+        "type": "function_call",
+        "name": "request_user_input",
+        "arguments": json.dumps({"questions": questions}),
+        "call_id": "ask",
+    }
+    result = {"type": "function_call_output", "output": json.dumps({"answers": answers})}
+    with rollout.open("a") as stream:
+        for payload in (call, {**result, "call_id": "other"}, {**result, "call_id": "ask"}):
+            stream.write(json.dumps({"type": "response_item", "payload": payload}) + "\n")
+        stream.write(event("agent_message", message="What case for the filenames?"))
+
+    output = preview(capture(Path.cwd()), None)
+    *_, question, answer, repeated = map(json.loads, output.splitlines())
+    assert question["questions"] == [{"id": "case", "text": "Which naming convention?"}]
+    assert (answer["event"], answer["text"], answer["question_id"]) == (
+        "user",
+        "Use snake_case.",
+        "case",
+    )
+    assert repeated["text"] == "What case for the filenames?"
+    assert "Hidden" not in output
+    assert output.count("Use snake_case.") == 1
+
+
 def test_boundaries(rollout: Path) -> None:
     """A review ends at the last complete record at capture, even after resume.
 
