@@ -1,30 +1,44 @@
-# ADR-0002: Check how decisions and planned work affect each other
+# ADR-0002: Keep architectural decisions and delivery planning independent
 
 Status: Accepted
 
 ## Context
 
-The plan to consolidate Tailor's review guidance cited a proposal for
-offline evaluation. Both mentioned contrasting cases, but the review
-already used them independently. The link survived a change in delivery
-order. Following existing links alone can also miss a decision that
-constrains the work.
+Architecture decision records explain choices that shape future work.
+Tickets describe outcomes the project intends to deliver.
+
+Several architectural decisions may govern a single feature. A routine
+bug fix may involve none. A team may also agree on a direction long
+before it intends to implement it.
+
+Requiring every ticket to reference a decision encourages unnecessary
+records and weak associations. Automatically creating tickets from
+accepted decisions can add work the team has yet to prioritise.
+
+If nobody checks how decisions affect planned work, teams can miss
+existing constraints, keep irrelevant links or carry out plans based
+on superseded decisions.
 
 ## Decision
 
-Check the relationship in both directions. When planning or reviewing
-work, identify the choices each ticket implements, must respect, tests
-or calls into question. Keep the links on the ticket. A ticket may
-have several applicable decisions or none.
+Keep architectural decisions and delivery planning independent. Check
+how each affects the other whenever either changes.
 
-When considering a decision or changing its status, check which plans
-would change and what work is missing. Recommend changes where needed.
-Acceptance settles the choice. Edit the backlog only when the user has
-asked to plan that work.
+Link a ticket to each choice the work implements, must respect,
+validates or revisits. Keep the links on tickets so there is only one
+set of references to maintain.
+
+When considering a decision or changing its status, identify affected
+plans and any missing work. Recommend backlog changes where needed.
+Creating or modifying tickets requires an explicit planning request.
+
+Neither a ticket nor a decision requires the other to exist.
 
 ## Consequences
 
-Reviewers must search beyond existing links. They can trace a choice
-back to affected tickets without maintaining a second list in the record.
-Routine work can proceed without an architectural decision, and a team
-can settle a direction before it is ready to plan delivery.
+Routine work can proceed without unnecessary architectural records.
+Teams can agree on a direction without committing to its implementation.
+
+Reviewers must search beyond existing links for relevant decisions and
+affected work. This takes extra time and judgement during planning and
+review.
