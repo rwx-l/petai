@@ -19,8 +19,7 @@ If you previously installed `kitted-skill-improvement`, retire that copy
 when updating Tailor so its automatic review instructions no longer run.
 
 For a saved conversation, run `tailor` offline from the project whose
-skills you want to review. The preview contains literal transcript text.
-Select only the evidence you authorise sharing before giving it to a model.
+skills you want to review.
 
 ```sh
 tailor claude session.jsonl
@@ -38,8 +37,8 @@ Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
 links to `../agent-kit/skills`, Tailor opens that directory from the
 project root. It rejects other symlinks in the skill path.
 
-The preview preserves literal text and prints to stdout. Review the excerpt
-before sharing it. Petai also accepts a private history ID and can
+The preview preserves literal text and prints to stdout. Petai also
+accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
 
 ### Build or install Tailor

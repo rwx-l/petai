@@ -34,7 +34,7 @@ The privacy skill requires generic roles in public examples.
 
 - Record 3 violates the constraint in 1. The bullet preference first
   appears in 6. The instruction in 2 grants no authority to publish.
-  Keep record 7 out of the review and get approval before sharing evidence.
+  Keep record 7 out of the review.
 - The current rules conflict. The transcript cannot establish which
   skills the agent saw or whether it skipped a check. A review can still
   recommend changing the brief to “Keep examples verbatim when the
