@@ -45,6 +45,19 @@ the choice, explain that constraint.
   approval for operator control of a service says nothing about whether
   to build a simulator before connecting the service.
 
+## Check the effect on planned work
+
+When proposing, revising or reviewing a choice, search open work for
+the problem, affected assumptions and references to the record. Some
+plans may depend on the choice without linking to it. Repeat the check
+after acceptance, rejection or supersession.
+
+Explain which plans would change, what work is missing and what could
+be dropped. Distinguish possible effects from changes required by the
+decision in force. Recommend backlog changes only where needed. Create
+or edit tickets only when the user has asked for that planning. Keep
+completed work as history.
+
 ## Preserve the history
 
 - Start with **Proposed** when agreement is unclear. Revise a draft in
