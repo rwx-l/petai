@@ -5,11 +5,11 @@ description = "A local, operator-directed workbench"
 requires-python = ">=3.15"
 dependencies = [
     "claude-agent-sdk==0.2.194",
-    "skills-tailor==0.1.0",
+    "tailor==0.1.0",
 ]
 
 [tool.uv.sources]
-skills-tailor = { path = "../agent-kit", editable = true }
+tailor = { path = "../agent-kit", editable = true }
 
 [project.scripts]
 petai = "petai.cli:main"

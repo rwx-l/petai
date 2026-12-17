@@ -1,6 +1,6 @@
-# Skills Tailor priorities
+# Tailor priorities
 
-**Review one saved correction.** Use [Agent Kit’s Skills Tailor command](../../../README.md#skills-tailor) to select an excerpt and [its review skill](../../../../.agents/skills/kitted-tailor/SKILL.md) to identify what the agent should have done, why it went wrong and the smallest change that would prevent a repeat.
+**Review one saved correction.** Use [Agent Kit’s Tailor command](../../../README.md#tailor) to select an excerpt and [its review skill](../../../../.agents/skills/kitted-tailor/SKILL.md) to identify what the agent should have done, why it went wrong and the smallest change that would prevent a repeat.
 
 **Next for Petai — show which project instructions reached the agent.** Start with an explicitly selected `AGENTS.md` and record its path, revision and delivery status alongside the skill. If the required rule never reached the agent, fix delivery. If the user introduced it later, update the task. Neither case warrants rewriting a shared skill.
 

@@ -12,10 +12,10 @@ from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 
 from claude_agent_sdk import ClaudeSDKError
-from skills_tailor import ReviewError
-from skills_tailor.cli import add_review_arguments
-from skills_tailor.project import Skill
-from skills_tailor.review import REQUEST
+from tailor import ReviewError
+from tailor.cli import add_review_arguments
+from tailor.project import Skill
+from tailor.review import REQUEST
 
 from petai.activity import TurnTrace, load_skill
 from petai.history import Transcript, history, new_transcript

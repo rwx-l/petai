@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from skills_tailor.review import REQUEST
+from tailor.review import REQUEST
 
 from petai.cli import main
 from petai.history import directory, new_transcript

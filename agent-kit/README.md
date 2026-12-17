@@ -5,7 +5,7 @@ a `SKILL.md` and any assets it needs. Petai uses these files directly.
 The links in [Claude Code's directory](../.claude/skills/) resolve to
 the same files.
 
-## Skills Tailor
+## Tailor
 
 Use [kitted-tailor](../.agents/skills/kitted-tailor/SKILL.md)
 to review a correction from one saved conversation. Run `tailor` offline
@@ -34,12 +34,12 @@ For a single Linux executable with Python bundled, run the following from
 Linux machine.
 
 ```sh
-uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/skills_tailor/cli.py
+uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/tailor/cli.py
 dist/tailor --help
 ```
 
 For a uv-managed installation, run `uv tool install ./agent-kit` from the
-repository root. This installs both `tailor` and its alias `skills-tailor`.
+repository root. This installs the `tailor` command.
 
 ## Working here
 

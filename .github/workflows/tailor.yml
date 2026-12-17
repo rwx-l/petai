@@ -1,4 +1,4 @@
-name: Skills Tailor
+name: Tailor
 
 on: [push, pull_request]
 

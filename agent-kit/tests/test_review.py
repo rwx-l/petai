@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from skills_tailor.cli import main
+from tailor.cli import main
 
 
 def review(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:

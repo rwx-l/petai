@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
-from skills_tailor import ReviewError
+from tailor import ReviewError
 
 
 def project_root() -> Path:

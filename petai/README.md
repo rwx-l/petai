@@ -83,7 +83,7 @@ the file before sending it. Petai reads one regular UTF-8 file up to
 files and refuses symlinks. This works with `--no-save` or `--resume ID`.
 Choose the skill again when resuming if you want its current instructions.
 
-### Reading a transcript in Skills Tailor
+### Reading a transcript in Tailor
 
 Each `<id>.jsonl` contains one JSON object per line, in append order.
 All records have an `event` and an ISO 8601 UTC timestamp `at`.
@@ -118,7 +118,7 @@ and hidden reasoning. A model can still quote information in its reply.
 
 ## Review a correction from another agent
 
-Petai uses [Agent Kit’s Skills Tailor](../agent-kit/README.md#skills-tailor)
+Petai uses [Agent Kit’s Tailor](../agent-kit/README.md#tailor)
 to prepare a numbered JSONL preview. Run these commands from `petai/`
 to inspect one finished conversation locally.
 

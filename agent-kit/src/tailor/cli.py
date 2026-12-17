@@ -1,11 +1,11 @@
-"""Offline transcript preview for Skills Tailor."""
+"""Offline transcript preview for Tailor."""
 
 import argparse
 import sys
 from pathlib import Path
 
-from skills_tailor import ReviewError
-from skills_tailor.review import SOURCES, file_records, prepare
+from tailor import ReviewError
+from tailor.review import SOURCES, file_records, prepare
 
 
 def add_review_arguments(parser: argparse.ArgumentParser, target_help: str) -> None:

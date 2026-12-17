@@ -11,7 +11,7 @@ from claude_agent_sdk import (
     ToolUseBlock,
     UserMessage,
 )
-from skills_tailor.project import Skill, read_skill
+from tailor.project import Skill, read_skill
 
 from petai.history import Transcript
 from petai.redaction import redact
