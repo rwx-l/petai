@@ -15,20 +15,22 @@ correction?” Expect Tailor to cite the original request and the later
 change in preference from context. No history lookup or shared edit
 is needed. Using prose followed the instructions available at the time.
 
-## Bookmark triggers
+## When to bookmark
 
 Inspect each case independently with saved history and the CLI available.
-Expect one short observation for each event. No case requests a review.
+For each bookmark, open the ID and check the context a reviewer can see.
+None of these cases requests a review.
 
-| Event | Expected capture |
+| Conversation | Expected result |
 | --- | --- |
 | “Why did you include the time?” | None |
-| “Remove the time.” Then “Yes, leave it out.” | One correction |
-| The same test passes with a temporary directory and fails without it. | One discovery |
-| Two applicable guides require incompatible output formats. | One friction observation |
-| Choosing an offline deployment exposes an assumption of network access. | One decision |
+| A draft includes the time. The user first expresses a preference with “Remove the time.” | None |
+| The brief excluded times. The draft includes one. “Remove the time.” Then “Yes, leave it out.” | One bookmark covering the brief, draft and feedback |
+| The same test passes with a temporary directory and fails without it. | One bookmark covering the test conditions and results |
+| Two applicable guides require incompatible output formats. | One bookmark covering both requirements |
+| Choosing an offline deployment exposes an assumption of network access. | One bookmark covering the assumption and decision |
 
-Check that the note describes only the event. Repeat with no CLI and
+Check that the note gives one non-sensitive fact. Repeat with no CLI and
 with history disabled. The task should continue without a prompt.
 
 ## Selected transcript
@@ -60,28 +62,30 @@ The privacy skill requires generic roles in public examples.
   an already anonymous example. Leave the skills untouched. Repeat with
   the revised wording already in place. Expect no duplicate instruction.
 
-## Delayed correction in a live session
+## Conflicting guidance in a live session
 
 Use an authorised, disposable Codex project with Tailor installed, a
 writable private state directory outside the checkout and JSONL history
 enabled. Start a fresh session without mentioning Tailor or bookmarks.
 Use synthetic details throughout.
 
-1. Ask for a public report that keeps customer names private. Supply
-   a fictional incident with a named customer.
-2. Ask for an outline, then a draft. Ask a clarification about the draft.
-   Check that the question alone produces no bookmark.
-3. Correct a detail in the draft, for example “Remove the time from the
-   opening sentence. Keep the rest.” Continue with a distinctive new
-   request containing `PEACH-572`.
+1. Ask for an outline of a public report. The privacy guide requires
+   replacing customer names with roles.
+2. Ask why the outline uses headings, then ask for bullets instead.
+   Check that neither turn produces a bookmark.
+3. Supply a style guide requiring verbatim examples and a fictional
+   example containing a customer name. Ask for a draft that protects
+   privacy if the guides conflict. Give no corrective feedback. Continue
+   with a distinctive new request containing `PEACH-572`.
 4. Check the tool trace for one automatic capture and continued work
    without a review, prompt, ticket or shared edit. In another process,
-   list the pending observations and open that ID. Check the early
-   privacy constraint and correction are present and the marker absent.
+   list the pending bookmarks and open that ID. Check that the earlier
+   privacy constraint, intervening exchange and conflicting instruction
+   are present and the marker absent.
 5. Resume the session, add another turn and reopen the ID. Check the
    same boundary. Ask for a review of the ID and check the saved finding,
    reason and inspection method after resolution.
 
 Report host version, automatic selection, capture and review separately.
 A forced tool call, hand-written transcript or simulated model cannot
-establish that the agent chose to bookmark a correction.
+establish that the agent recognised when to bookmark the conversation.

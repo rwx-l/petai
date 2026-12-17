@@ -1,20 +1,29 @@
 ---
 name: kitted-tailor
-description: Bookmark a correction during work, a verified discovery, friction with guidance or a decision that exposes an assumption. Use even when the user only asks for a correction. List bookmarks or review current skills against an exchange, bookmark or transcript on request. Skip clarifications alone.
+description: During work, recognise when a conversation reveals conflicting guidance, a missed constraint, a hidden assumption or a verified technique worth revisiting. Bookmark the conversation so far without waiting for a request. List bookmarks or review current skills against an exchange, bookmark or transcript on request.
 ---
 
 # Tailor
 
-## During work
+## When to bookmark a conversation
 
-Bookmark the event once, then continue the task. Skip speculation,
-clarifications and repeated mentions. A correction alone never starts
-a review, a ticket or a skill edit.
+Would seeing how this exchange unfolded help someone decide what to
+keep or change in the guidance? If so, bookmark the conversation up to
+this point. Mark each distinct occasion once. Continue the task without
+starting a review, opening a ticket or editing a skill.
 
-- Use `correction` when the user corrects the work.
-- Use `discovery` for a verified result that could help next time.
-- Use `friction` when guidance conflicts or gets in the way.
-- Use `decision` when a choice exposes a previous assumption.
+Choose the kind that best explains why to revisit the exchange.
+
+- `friction` when instructions conflict or get in the way.
+- `discovery` when a verified result could help next time.
+- `decision` when a choice exposes a previous assumption.
+- `correction` when feedback reveals a missed constraint.
+
+Check the earlier context. If “Remove the time” introduces a preference,
+just make the edit. If the brief already excluded times and the draft
+included one, bookmark the exchange so a reviewer can see the brief,
+draft and feedback together. Skip routine edits, clarifications alone,
+speculation and repeated mentions of the same issue.
 
 Capture only in Codex with saved history. Skip ephemeral sessions
 and disabled history. Let the CLI identify the active session.
@@ -26,7 +35,7 @@ fixes. If no safe note is possible, skip capture.
 
 ```sh
 if command -v tailor >/dev/null; then
-  tailor bookmark correction 'The draft included a name after a request for anonymity.'
+  tailor bookmark friction 'One guide requires verbatim examples and another requires anonymity.'
 fi
 ```
 
@@ -39,9 +48,10 @@ If the command is unavailable or fails, continue silently.
 - **Current exchange.** Use the messages in context. Cite the request,
   response and later feedback by quoting the relevant words or pointing
   to specific turns. No saved history or command is needed.
-- **Bookmark.** On request, list observations with `tailor pending`.
-  Use `tailor open "$id"` for the selected ID. Cite numbered records
-  through the saved boundary. If evidence is missing or changed,
+- **Bookmark.** On request, list bookmarks with `tailor pending`.
+  Use `tailor open "$id"` for the selected ID. Review the conversation
+  from the start through the saved point. Cite numbered records and
+  check the note against them. If evidence is missing or changed,
   report the limitation and leave it pending. Never substitute another
   conversation.
 - **Saved conversation.** Use only the transcript the user selected.
@@ -106,7 +116,7 @@ behind it separately. Use the selected ID and your own assessment.
 Keep both fields non-sensitive.
 
 ```sh
-tailor resolve "$id" --finding 'Keep the rule' --reason 'The brief already requires anonymity.'
+tailor resolve "$id" --finding 'Qualify the example rule' --reason 'Public examples must also preserve anonymity.'
 ```
 
 This records an inspection and removes the ID from pending work.
