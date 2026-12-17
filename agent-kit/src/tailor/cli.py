@@ -1,12 +1,13 @@
-"""Offline transcript preview and local bookmarks for Tailor."""
+"""Preview transcripts, capture and inspect conversation bookmarks."""
 
 import argparse
+import json
 import sqlite3
 import sys
 from pathlib import Path
 
-from tailor import ReviewError, bookmarks
-from tailor.review import SOURCES, file_records, prepare
+from tailor import ReviewError, automatic, bookmarks, hosts
+from tailor.review import SOURCES, file_records, obj, prepare
 
 
 def add_review_arguments(parser: argparse.ArgumentParser, target_help: str) -> None:
@@ -19,6 +20,34 @@ def add_target(parser: argparse.ArgumentParser, target_help: str) -> None:
     parser.add_argument("--start", type=int, default=1, help="First evidence record (1-based).")
     parser.add_argument("--end", type=int, help="Last evidence record, inclusive.")
     parser.add_argument("--skill", help="Include this project's current skill as a candidate.")
+
+
+def manage(args: argparse.Namespace) -> None:
+    match args.source:
+        case "auto":
+            if args.action != "status":
+                automatic.configure(args.action == "enable")
+            print(automatic.status())
+        case "import-history":
+            print(hosts.import_history())
+        case "chats":
+            sys.stdout.write(automatic.chats())
+        case "forget":
+            print(automatic.forget(args.id, apply=args.apply))
+
+
+def background(args: argparse.Namespace) -> int:
+    try:
+        if args.source == "process":
+            automatic.process(args.id)
+        else:
+            hosts.completed(args.host, obj(json.load(sys.stdin)))
+            if args.host == "codex":
+                print("{}")
+    except automatic.FAILURES:
+        # A host must never ask for permission or retry because capture failed.
+        return 0
+    return 0
 
 
 def main() -> int:
@@ -35,6 +64,19 @@ def main() -> int:
     capture.add_argument("kind", choices=bookmarks.KINDS, help="Why revisit this conversation?")
     capture.add_argument("observation", help="One non-sensitive fact, up to 160 characters.")
     commands.add_parser("pending", help="List pending bookmarks without reading transcripts.")
+    settings = commands.add_parser("auto", help="Manage automatic ChatGPT reviews on this machine.")
+    settings.add_argument("action", choices=("status", "enable", "disable"))
+    commands.add_parser("import-history", help="Import this project's saved chats locally.")
+    commands.add_parser("chats", help="List archived conversation IDs.")
+    forget = commands.add_parser(
+        "forget", help="Preview removal of one Tailor chat and its bookmarks."
+    )
+    forget.add_argument("id")
+    forget.add_argument("--apply", action="store_true")
+    hook = commands.add_parser("hook", help="Receive a completed host turn on stdin.")
+    hook.add_argument("host", choices=("codex", "claude", "opencode"))
+    worker = commands.add_parser("process", help="Process one queued review.")
+    worker.add_argument("id")
     show = commands.add_parser("open", help="Show a bookmark and its original evidence.")
     show.add_argument("id")
     show.add_argument("--skill", help="Include a current project skill.")
@@ -44,8 +86,12 @@ def main() -> int:
     resolve.add_argument("--reason", required=True)
     args = parser.parse_args()
 
+    if args.source in ("process", "hook"):
+        return background(args)
     try:
         match args.source:
+            case "auto" | "import-history" | "chats" | "forget":
+                manage(args)
             case "bookmark":
                 bookmarks.bookmark(args.kind, args.observation)
             case "pending":
