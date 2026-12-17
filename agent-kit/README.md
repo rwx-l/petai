@@ -7,7 +7,7 @@ the same files.
 
 ## Skills Tailor
 
-Use [kitted-skills-tailor](../.agents/skills/kitted-skills-tailor/SKILL.md)
+Use [kitted-tailor](../.agents/skills/kitted-tailor/SKILL.md)
 to review a correction from one saved conversation. Run `tailor` offline
 from the project whose skills you want to review.
 

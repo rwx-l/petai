@@ -1,9 +1,9 @@
 ---
-name: kitted-skills-tailor
-description: Review a correction or successful technique in a selected saved Claude Code, Codex, OpenCode or Petai conversation. Use Skills Tailor to cite transcript records and decide whether a reusable skill change is justified.
+name: kitted-tailor
+description: Review a correction or successful technique in a selected saved Claude Code, Codex, OpenCode or Petai conversation. Use Tailor to cite transcript records and decide whether a reusable skill change is justified.
 ---
 
-# Skills Tailor
+# Tailor
 
 Start with the conversation the user selected. Use a Claude Code transcript,
 Codex rollout, OpenCode JSON session export or Petai JSONL transcript.
