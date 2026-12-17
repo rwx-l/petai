@@ -7,9 +7,19 @@ Claude Code see the same files.
 
 ## Tailor
 
-Use [kitted-tailor](skills/kitted-tailor/SKILL.md)
-to review a correction from one saved conversation. Run `tailor` offline
-from the project whose skills you want to review.
+Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
+exchange without a saved transcript or CLI.
+
+> Which of our skills, if any, should change after that correction?
+
+A correction or a question about the work alone leaves review idle.
+Review does not grant permission to edit skills.
+
+If you previously installed `kitted-skill-improvement`, retire that copy
+when updating Tailor so its automatic review instructions no longer run.
+
+For a saved conversation, run `tailor` offline from the project whose
+skills you want to review.
 
 ```sh
 tailor claude session.jsonl
@@ -27,8 +37,8 @@ Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
 links to `../agent-kit/skills`, Tailor opens that directory from the
 project root. It rejects other symlinks in the skill path.
 
-The preview preserves literal text and prints to stdout. Review the excerpt
-before sharing it. Petai also accepts a private history ID and can
+The preview preserves literal text and prints to stdout. Petai also
+accepts a private history ID and can
 [send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
 
 ### Build or install Tailor
