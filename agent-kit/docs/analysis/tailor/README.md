@@ -1,6 +1,6 @@
 # Tailor priorities
 
-**Review a correction on request.** Ask [Tailor](../../../skills/kitted-tailor/SKILL.md) to review the current exchange or select an excerpt with [the offline command](../../../README.md#tailor). Check whether today's guidance needs a change. The original cause may be unknown.
+**Review a correction on request.** Ask [Tailor](../../../skills/kitted-tailor/SKILL.md) whether changing a skill could help an agent avoid the same mistake. Use the current conversation or [select an excerpt from a saved transcript](../../../README.md#tailor).
 
 **Next for Petai — show which project instructions reached the agent.** Start with an explicitly selected `AGENTS.md` and record its path, revision and delivery status alongside the skill. If the required rule never reached the agent, fix delivery. If the user introduced it later, update the task. Neither case warrants rewriting a shared skill.
 
