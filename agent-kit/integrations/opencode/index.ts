@@ -29,11 +29,16 @@ export default Plugin.define({
           }),
         })
         const child = spawn(join(homedir(), ".local/bin/tailor"), ["hook", "opencode"], {
-          cwd, stdio: ["pipe", "ignore", "ignore"],
+          cwd, stdio: ["pipe", "ignore", "ignore"], timeout: 3000,
         })
-        child.on("error", () => {})
-        child.stdin.on("error", () => {})
-        child.stdin.end(input)
+        // The standalone server shuts down as soon as idle callbacks return.
+        // Wait for the local queue write only. The model worker is detached.
+        await new Promise<void>((resolve) => {
+          child.once("error", () => resolve())
+          child.once("close", () => resolve())
+          child.stdin.on("error", () => {})
+          child.stdin.end(input)
+        })
       } catch {
         // The user can continue even if this session is no longer available.
       }
