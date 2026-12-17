@@ -25,8 +25,16 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     )""")
     db.execute("""CREATE TABLE IF NOT EXISTS reviews (
         id TEXT PRIMARY KEY, chat TEXT, first INTEGER, last INTEGER, created TEXT,
-        status TEXT, UNIQUE(chat,last)
+        status TEXT, attempts INTEGER DEFAULT 0, due INTEGER DEFAULT 0, reason TEXT,
+        UNIQUE(chat,last)
     )""")
+    if not db.execute("SELECT 1 FROM pragma_table_info('reviews') WHERE name='due'").fetchone():
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM pragma_table_info('reviews') WHERE name='due'").fetchone():
+            db.execute("ALTER TABLE reviews ADD COLUMN attempts INTEGER DEFAULT 0")
+            db.execute("ALTER TABLE reviews ADD COLUMN due INTEGER DEFAULT 0")
+            db.execute("ALTER TABLE reviews ADD COLUMN reason TEXT")
+            db.execute("UPDATE reviews SET due=unixepoch()+300 WHERE status='running'")
     db.execute("""CREATE TABLE IF NOT EXISTS anchors (
         id TEXT PRIMARY KEY, start INTEGER, stop INTEGER, answer_chat TEXT, answer_n INTEGER
     )""")
@@ -105,7 +113,7 @@ def append(
         return None
     job = uuid7().hex
     db.execute(
-        "INSERT INTO reviews VALUES (?,?,?,?,?, 'queued')",
+        """INSERT INTO reviews(id,chat,first,last,created,status) VALUES (?,?,?,?,?, 'queued')""",
         (job, chat, first, len(rows), datetime.now(UTC).isoformat()),
     )
     return job

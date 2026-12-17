@@ -5,6 +5,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 from uuid import uuid7
 
@@ -35,14 +36,23 @@ def configure(active: bool) -> None:
             db.execute("INSERT OR IGNORE INTO automatic VALUES (1)")
         else:
             db.execute("DELETE FROM automatic")
-            db.execute("UPDATE reviews SET status='cancelled' WHERE status='queued'")
+            db.execute(
+                "UPDATE reviews SET status='cancelled' WHERE status IN ('queued','running','retry')"
+            )
 
 
 def status() -> str:
     with storage() as db:
         counts = dict(db.execute("SELECT status,count(*) FROM reviews GROUP BY status"))
         chats = dict(db.execute("SELECT source,count(*) FROM chats GROUP BY source"))
-        return json.dumps({"enabled": enabled(db), "chats": chats, "reviews": counts})
+        reasons = dict(
+            db.execute(
+                "SELECT reason,count(*) FROM reviews WHERE status IN ('retry','failed') GROUP BY reason"
+            )
+        )
+        return json.dumps(
+            {"enabled": enabled(db), "chats": chats, "reviews": counts, "errors": reasons}
+        )
 
 
 def submit(project: Path, source: str, session: str, rows: list[Row]) -> None:
@@ -51,6 +61,10 @@ def submit(project: Path, source: str, session: str, rows: list[Row]) -> None:
         job = archive.append(db, str(project), source, session, rows)
     if job is None:
         return
+    launch(job)
+
+
+def launch(job: str) -> None:
     # Use the installed package or the bundled executable, never code in the chat's cwd.
     args = [sys.executable]
     if not getattr(sys, "frozen", False):
@@ -115,21 +129,40 @@ def store_mark(
     )
 
 
-def run_review(identifier: str) -> None:
+# The lease exceeds the login, local search and reviewer timeouts. A later
+# worker can recover a dead process, but only the current attempt may commit.
+LEASE = 300
+BACKOFF = (15, 90)
+
+
+def claim(identifier: str) -> int | None:
     with storage() as db:
-        if not enabled(db):
-            return
-        claimed = db.execute(
-            "UPDATE reviews SET status='running' WHERE id=? AND status='queued'", (identifier,)
+        db.execute(
+            """UPDATE reviews SET status='failed',reason='worker-expired'
+               WHERE id=? AND status='running' AND due<=unixepoch() AND attempts>=?""",
+            (identifier, len(BACKOFF) + 1),
         )
-        if not claimed.rowcount:
-            return
+        row = db.execute(
+            """UPDATE reviews SET status='running', attempts=attempts+1,
+                    due=unixepoch()+?, reason=NULL
+               WHERE id=? AND status IN ('queued','retry','running') AND due<=unixepoch()
+               AND EXISTS(SELECT 1 FROM automatic) RETURNING attempts""",
+            (LEASE, identifier),
+        ).fetchone()
+        return int(row["attempts"]) if row else None
+
+
+def run_review(identifier: str, attempt: int) -> None:
+    with storage() as db:
         job = db.execute(
             """SELECT reviews.*,chats.source,chats.session,chats.project,r.digest
               FROM reviews JOIN chats ON chats.id=reviews.chat
-              JOIN records r ON r.chat=reviews.chat AND r.n=reviews.last WHERE reviews.id=?""",
-            (identifier,),
+              JOIN records r ON r.chat=reviews.chat AND r.n=reviews.last
+              WHERE reviews.id=? AND reviews.status='running' AND attempts=?""",
+            (identifier, attempt),
         ).fetchone()
+        if job is None:
+            return
         rows = archive.read(db, job["chat"], job["last"], job["digest"])
         matches = archive.related(db, job, rows[job["first"] - 1 :])
     context: list[Row] = []
@@ -139,25 +172,85 @@ def run_review(identifier: str) -> None:
             context.append({"event": "assistant", "text": row["prompt"], "other_exchange": i})
         context.append({"event": "user", "text": row["text"], "other_exchange": i})
         prior[len(context)] = row
+    with storage() as db:
+        if not db.execute(
+            "SELECT 1 FROM reviews WHERE id=? AND status='running' AND attempts=?",
+            (identifier, attempt),
+        ).fetchone():
+            return
     marks = recognise(context + rows, len(context) + job["first"])
     with storage() as db:
         updated = db.execute(
-            "UPDATE reviews SET status='done' WHERE id=? AND status='running'", (identifier,)
+            "UPDATE reviews SET status='done' WHERE id=? AND status='running' AND attempts=?",
+            (identifier, attempt),
         )
         if updated.rowcount:
             for mark in marks:
                 store_mark(db, job, mark, prior, len(context))
 
 
+def failure(exc: Exception) -> tuple[str, bool]:
+    if isinstance(exc, PermissionError):
+        return "chatgpt-login-required", False
+    if isinstance(exc, FileNotFoundError):
+        return "missing-executable", False
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "timeout", True
+    if isinstance(exc, subprocess.CalledProcessError):
+        return "reviewer-exit", True
+    if isinstance(exc, (sqlite3.OperationalError, OSError)):
+        return "storage-or-process", True
+    return "invalid-evidence-or-result", False
+
+
 def process(identifier: str) -> None:
-    try:
-        run_review(identifier)
-    except FAILURES:
-        with storage() as db:
-            db.execute(
-                "UPDATE reviews SET status='failed' WHERE id=? AND status IN ('queued','running')",
-                (identifier,),
-            )
+    while (attempt := claim(identifier)) is not None:
+        try:
+            run_review(identifier, attempt)
+        except FAILURES as exc:
+            reason, transient = failure(exc)
+            delay = BACKOFF[attempt - 1] if transient and attempt <= len(BACKOFF) else 0
+            with storage() as db:
+                changed = db.execute(
+                    """UPDATE reviews SET status=?,reason=?,due=unixepoch()+?
+                       WHERE id=? AND status='running' AND attempts=?""",
+                    ("retry" if delay else "failed", reason, delay, identifier, attempt),
+                )
+                if not changed.rowcount or not delay:
+                    return
+            time.sleep(delay)
+        else:
+            return
+
+
+def work(identifier: str) -> None:
+    process(identifier)
+    # A crashed worker cannot schedule its own replacement. Subsequent host
+    # events provide a wake-up even after a restart or failed launch.
+    with storage() as db:
+        pending = db.execute(
+            """SELECT id FROM reviews WHERE status IN ('queued','retry','running')
+               AND due<=unixepoch() ORDER BY created"""
+        ).fetchall()
+    for row in pending:
+        process(row["id"])
+
+
+def retry(*, apply: bool) -> str:
+    with storage() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not enabled(db):
+            message = "Enable automatic review before retrying."
+            raise ReviewError(message)
+        jobs = db.execute(
+            """SELECT id FROM reviews WHERE status='failed' OR
+               (status IN ('queued','running','retry') AND due<=unixepoch()) ORDER BY created"""
+        ).fetchall()
+        if apply and jobs:
+            db.execute("UPDATE reviews SET status='queued',attempts=0,due=0 WHERE status='failed'")
+    if apply and jobs:
+        launch(jobs[0]["id"])
+    return json.dumps({"eligible": len(jobs), "submitted": apply and bool(jobs)})
 
 
 def forget(chat: str, *, apply: bool) -> str:

@@ -114,7 +114,13 @@ filtering is best effort. Use `[[private:...]]` for sensitive passages.
 The reviewer can miss implicit choices, edits made through the shell,
 or answers with little shared vocabulary. Unsupported formats, missing
 history or a rewritten prefix can prevent capture. `auto status` shows
-review counts including failures. See the [design and tests](docs/analysis/tailor/bookmarks.md).
+review counts and failure categories. A timeout or failed process can
+trigger two more attempts after 15 and 90 seconds. Each attempt can
+consume account usage. A later reply recovers queued work or a worker
+that stalled for five minutes. Sign-in failures stop immediately.
+After fixing the cause, preview failed and stalled work with
+`tailor retry` and run `tailor retry --apply` to resubmit it.
+Disabling capture cancels scheduled retries. See the [design and tests](docs/analysis/tailor/bookmarks.md).
 
 The older `tailor bookmark` command still creates local Codex pointers
 for compatibility. Those depend on the original rollout and digest.

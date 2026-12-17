@@ -28,6 +28,8 @@ def manage(args: argparse.Namespace) -> None:
             if args.action != "status":
                 automatic.configure(args.action == "enable")
             print(automatic.status())
+        case "retry":
+            print(automatic.retry(apply=args.apply))
         case "import-history":
             print(hosts.import_history())
         case "chats":
@@ -39,7 +41,7 @@ def manage(args: argparse.Namespace) -> None:
 def background(args: argparse.Namespace) -> int:
     try:
         if args.source == "process":
-            automatic.process(args.id)
+            automatic.work(args.id)
         else:
             hosts.completed(args.host, obj(json.load(sys.stdin)))
             if args.host == "codex":
@@ -66,6 +68,10 @@ def main() -> int:
     commands.add_parser("pending", help="List pending bookmarks without reading transcripts.")
     settings = commands.add_parser("auto", help="Manage automatic ChatGPT reviews on this machine.")
     settings.add_argument("action", choices=("status", "enable", "disable"))
+    retry = commands.add_parser(
+        "retry", help="Preview failed or stalled reviews before resubmitting."
+    )
+    retry.add_argument("--apply", action="store_true", help="Retry using ChatGPT account usage.")
     commands.add_parser("import-history", help="Import this project's saved chats locally.")
     commands.add_parser("chats", help="List archived conversation IDs.")
     forget = commands.add_parser(
@@ -90,7 +96,7 @@ def main() -> int:
         return background(args)
     try:
         match args.source:
-            case "auto" | "import-history" | "chats" | "forget":
+            case "auto" | "retry" | "import-history" | "chats" | "forget":
                 manage(args)
             case "bookmark":
                 bookmarks.bookmark(args.kind, args.observation)
