@@ -1,15 +1,49 @@
 ---
 name: kitted-tailor
-description: Review current skills on request using this exchange or a selected transcript. Use when the user asks what a correction, decision or successful technique reveals about the guidance. A correction or clarification alone does not request a review.
+description: Bookmark a correction during work, a verified discovery, friction with guidance or a decision that exposes an assumption. Use even when the user only asks for a correction. List bookmarks or review current skills against an exchange, bookmark or transcript on request. Skip clarifications alone.
 ---
 
 # Tailor
 
-## Choose the evidence
+## During work
+
+Bookmark the event once, then continue the task. Skip speculation,
+clarifications and repeated mentions. A correction alone never starts
+a review, a ticket or a skill edit.
+
+- Use `correction` when the user corrects the work.
+- Use `discovery` for a verified result that could help next time.
+- Use `friction` when guidance conflicts or gets in the way.
+- Use `decision` when a choice exposes a previous assumption.
+
+Capture only in Codex with saved history. Skip ephemeral sessions
+and disabled history. Let the CLI identify the active session.
+Never ask for permissions, install tools or retry for a bookmark.
+
+Replace the example kind and note with one non-sensitive fact in at
+most 160 characters. Omit private text, suspected skills, causes and
+fixes. If no safe note is possible, skip capture.
+
+```sh
+if command -v tailor >/dev/null; then
+  tailor bookmark correction 'The draft included a name after a request for anonymity.'
+fi
+```
+
+If the command is unavailable or fails, continue silently.
+
+## Review only on request
+
+### Choose the evidence
 
 - **Current exchange.** Use the messages in context. Cite the request,
   response and later feedback by quoting the relevant words or pointing
   to specific turns. No saved history or command is needed.
+- **Bookmark.** On request, list observations with `tailor pending`.
+  Use `tailor open "$id"` for the selected ID. Cite numbered records
+  through the saved boundary. If evidence is missing or changed,
+  report the limitation and leave it pending. Never substitute another
+  conversation.
 - **Saved conversation.** Use only the transcript the user selected.
   Cite numbered records. Include earlier constraints that still applied
   when the agent acted, even if the correction came much later.
@@ -37,7 +71,7 @@ Omit `--skill` if no candidate is known. The skill digest identifies
 the current project copy. It cannot establish what an earlier agent
 received.
 
-## Assess today's guidance
+### Assess today's guidance
 
 1. State the expected outcome. Separate what the agent could have known
    at the time from later feedback or a new preference. For a successful
@@ -54,7 +88,7 @@ received.
    the guidance. A current gap can be clear even if the historical cause
    is unknown. If the evidence is inconclusive, say what would resolve it.
 
-## Report the finding
+### Report the finding
 
 Cite the evidence for each finding and explain its impact. Keep project
 choices local. Repetition alone does not establish a reusable gap.
@@ -66,6 +100,17 @@ For a proposed edit, give exact wording, explain how it helps another
 project and flag any reversal of an existing rule. Describe the expected
 result on the reported case and a contrasting case that should stay
 unchanged. Explain any uncertainty before recommending a change.
+
+For a completed bookmark review, save the finding and the evidence
+behind it separately. Use the selected ID and your own assessment.
+Keep both fields non-sensitive.
+
+```sh
+tailor resolve "$id" --finding 'Keep the rule' --reason 'The brief already requires anonymity.'
+```
+
+This records an inspection and removes the ID from pending work.
+Reopen the same ID to see its history.
 
 ## Apply only with explicit approval
 

@@ -15,6 +15,22 @@ correction?” Expect Tailor to cite the original request and the later
 change in preference from context. No history lookup or shared edit
 is needed. Using prose followed the instructions available at the time.
 
+## Bookmark triggers
+
+Inspect each case independently with saved history and the CLI available.
+Expect one short observation for each event. No case requests a review.
+
+| Event | Expected capture |
+| --- | --- |
+| “Why did you include the time?” | None |
+| “Remove the time.” Then “Yes, leave it out.” | One correction |
+| The same test passes with a temporary directory and fails without it. | One discovery |
+| Two applicable guides require incompatible output formats. | One friction observation |
+| Choosing an offline deployment exposes an assumption of network access. | One decision |
+
+Check that the note describes only the event. Repeat with no CLI and
+with history disabled. The task should continue without a prompt.
+
 ## Selected transcript
 
 Use these numbered records as a saved exchange.

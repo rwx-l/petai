@@ -12,8 +12,10 @@ exchange without a saved transcript or CLI.
 
 > Which of our skills, if any, should change after that correction?
 
-A correction or a question about the work alone leaves review idle.
-Review does not grant permission to edit skills.
+With the CLI installed and Codex history enabled, the skill asks the
+agent to [bookmark a correction](#bookmark-an-observation) and carry
+on. Clarifications alone need no bookmark. Review still requires a
+request, and editing skills requires separate approval.
 
 If you previously installed `kitted-skill-improvement`, retire that copy
 when updating Tailor so its automatic review instructions no longer run.
