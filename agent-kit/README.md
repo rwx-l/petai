@@ -7,9 +7,20 @@ Claude Code see the same files.
 
 ## Tailor
 
-Use [kitted-tailor](skills/kitted-tailor/SKILL.md)
-to review a correction from one saved conversation. Run `tailor` offline
-from the project whose skills you want to review.
+Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
+exchange without a saved transcript or CLI.
+
+> Which of our skills, if any, should change after that correction?
+
+A correction or a question about the work alone leaves review idle.
+Review does not grant permission to edit skills.
+
+If you previously installed `kitted-skill-improvement`, retire that copy
+when updating Tailor so its automatic review instructions no longer run.
+
+For a saved conversation, run `tailor` offline from the project whose
+skills you want to review. The preview contains literal transcript text.
+Select only the evidence you authorise sharing before giving it to a model.
 
 ```sh
 tailor claude session.jsonl
