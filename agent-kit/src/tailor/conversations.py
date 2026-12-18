@@ -8,7 +8,7 @@ from pathlib import Path
 from tailor.project import project_root
 from tailor.redaction import redact
 from tailor.review import Row, codex, obj, parts
-from tailor.rollout import read_bytes
+from tailor.rollout import check_history, read_bytes
 
 _PRIVATE_FILE = re.compile(
     r"(?i)(?:^|/)(?:\.env(?:\..*)?|credentials.*|auth\.json|.*\.pem|id_rsa)$"
@@ -177,10 +177,38 @@ def codex_turn(data: list[Row]) -> list[Row]:
     return rows
 
 
-def file_chat(source: str, path: Path, session: str, project: Path) -> list[Row]:
+def complete_records(source: str, path: Path) -> list[Row]:
     raw = read_bytes(path)
     complete = raw[: raw.rfind(b"\n") + 1]
-    data = [obj(json.loads(line)) for line in complete.splitlines() if line.strip()]
+    data = []
+    for line in complete.splitlines():
+        if not line.strip():
+            continue
+        # An interrupted Codex write can leave just the timestamp and ordinal key.
+        # Never skip a broken session header or anything containing a payload.
+        if (
+            source == "codex"
+            and data
+            and re.fullmatch(rb'\{"timestamp":"[0-9T:.Z+-]+","ordinal"', line)
+        ):
+            continue
+        data.append(obj(json.loads(line)))
+    return data
+
+
+def check_codex_project(meta: Row, project: Path) -> None:
+    cwd = Path(str(meta["cwd"]))
+    if not cwd.is_absolute() or project_root(cwd) != project:
+        raise ValueError
+    cwd = cwd.resolve()
+    for directory in (cwd, *cwd.parents):
+        check_history(directory / ".codex/config.toml")
+        if directory == project:
+            break
+
+
+def file_chat(source: str, path: Path, session: str, project: Path) -> list[Row]:
+    data = complete_records(source, path)
     if not data:
         raise ValueError
     header = data[0]
@@ -188,8 +216,7 @@ def file_chat(source: str, path: Path, session: str, project: Path) -> list[Row]
         meta = obj(header["payload"])
         if header["type"] != "session_meta" or meta["id"] != session:
             raise ValueError
-        if project_root(Path(str(meta["cwd"]))) != project:
-            raise ValueError
+        check_codex_project(meta, project)
         return codex_turn(data)
     if source == "claude":
         messages = [r for r in data if r.get("type") in ("user", "assistant")]
