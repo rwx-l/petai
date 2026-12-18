@@ -72,13 +72,14 @@ def pieces(number: int, row: Row, limit: int) -> Iterator[Piece]:
         start = stop
 
 
-def context(history: list[Piece], batch: list[Piece]) -> list[Piece]:
+def context(history: list[Piece], batch: list[Piece], relevant: tuple[int, ...]) -> list[Piece]:
     """Keep recent turns, relevant earlier exchanges and the initial request in order."""
     if sum(p.cost for p in history) <= HISTORY:
         return history.copy()
     terms = set().union(*(p.terms for p in batch))
     last = {p.number: i for i, p in enumerate(history)}
     latest_request = max((i for i, p in enumerate(history) if p.row["event"] == "user"), default=-1)
+    priority = {number: len(relevant) - i for i, number in enumerate(relevant)}
     scores = []
     for i, piece in enumerate(history):
         row = piece.row
@@ -97,6 +98,7 @@ def context(history: list[Piece], batch: list[Piece]) -> list[Piece]:
         scores.append(
             (
                 i in (0, latest_request) or i >= len(history) - 3,
+                priority.get(piece.number, 0),
                 shared,
                 row["event"] == "user",
                 i,
@@ -114,7 +116,7 @@ def context(history: list[Piece], batch: list[Piece]) -> list[Piece]:
     return [history[i] for i in sorted(selected)]
 
 
-def windows(rows: list[Row], first: int) -> Iterator[Window]:
+def windows(rows: list[Row], first: int, relevant: tuple[int, ...] = ()) -> Iterator[Window]:
     other = []
     history = []
     for n, row in enumerate(rows[: first - 1], 1):
@@ -129,7 +131,7 @@ def windows(rows: list[Row], first: int) -> Iterator[Window]:
         weight = 4 if row["event"] == "edit" else 1
         for part in pieces(n, row, NEW // weight - OVERHEAD):
             if batch and size + weight * part.cost > NEW:
-                prior = other + context(history, batch)
+                prior = other + context(history, batch, relevant)
                 yield Window(prior + batch, len(prior) + 1)
                 history.extend(batch)
                 batch = []
@@ -137,5 +139,5 @@ def windows(rows: list[Row], first: int) -> Iterator[Window]:
             batch.append(part)
             size += weight * part.cost
     if batch:
-        prior = other + context(history, batch)
+        prior = other + context(history, batch, relevant)
         yield Window(prior + batch, len(prior) + 1)

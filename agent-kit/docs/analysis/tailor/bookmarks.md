@@ -42,7 +42,9 @@ disabled. It receives the conversation as data. It cannot edit guidance.
    admits a candidate even without shared words. This is a retrieval
    heuristic. The English model and limits can miss relevant answers.
    Return up to 20 exchanges within 16,000 characters. Ties favour
-   recent arrivals. Import order need not reflect conversation dates.
+   recent arrivals. Restore the selected exchanges to their original
+   order within each chat so an earlier answer can be superseded.
+   Import order need not reflect conversation dates.
 3. Ask the model to compare meaning, scope and superseding instructions.
    Favour recall for small choices. Require a distinct literal quote in a
    new record and an earlier user answer for a repeated question.
@@ -60,7 +62,8 @@ Split new text at lines or spaces when possible. Each request budgets
 12,000 characters for new material, counting 80 per record and weighting
 edits four times as heavily as prose. Keep up to 32,000 characters of
 earlier chat, prioritising the first request, recent messages and earlier
-references to the same terms. Include linked questions with answers.
+answers found by the same project search within this chat. Include
+linked questions with answers and use shared words for further context.
 Earlier exchanges from other chats have their own budget. The reviewer
 can miss a dependency across a split or a change in omitted context.
 

@@ -15,7 +15,7 @@ from tailor import ReviewError, archive, semantic
 from tailor.bookmarks import storage
 from tailor.recognition import INSTRUCTIONS, Occasion, recognise
 from tailor.review import Row
-from tailor.windows import Window, windows
+from tailor.windows import HISTORY, OVERHEAD, Window, windows
 
 FAILURES = (
     OSError,
@@ -195,6 +195,27 @@ def review_part(job: sqlite3.Row, part: int, window: Window) -> list[Occasion] |
     return [window.restore(m) for m in marks]
 
 
+def earlier_exchanges(matches: list[sqlite3.Row]) -> tuple[list[Row], dict[int, sqlite3.Row]]:
+    # Relevance order can reverse an instruction and its subsequent withdrawal.
+    # Give each chat a temporary number without exposing its identity.
+    context: list[Row] = []
+    prior: dict[int, sqlite3.Row] = {}
+    threads: dict[str, int] = {}
+    for row in matches:
+        threads.setdefault(row["chat"], len(threads))
+    ordered = sorted(matches, key=lambda r: (threads[r["chat"]], r["n"]))
+    for i, row in enumerate(ordered):
+        origin = {
+            "other_exchange": i,
+            "other_chat": threads[row["chat"]],
+        }
+        if row["prompt"]:
+            context.append({"event": "assistant", "text": row["prompt"], **origin})
+        context.append({"event": "user", "text": row["text"], **origin})
+        prior[len(context)] = row
+    return context, prior
+
+
 def run_review(identifier: str, attempt: int) -> None:
     with storage() as db:
         job = db.execute(
@@ -207,19 +228,17 @@ def run_review(identifier: str, attempt: int) -> None:
         if job is None:
             return
         rows = archive.read(db, job["chat"], job["last"], job["digest"])
-        matches = archive.related(db, job, rows[job["first"] - 1 :])
-    context: list[Row] = []
-    prior: dict[int, sqlite3.Row] = {}
-    for i, row in enumerate(matches):
-        if row["prompt"]:
-            context.append({"event": "assistant", "text": row["prompt"], "other_exchange": i})
-        context.append({"event": "user", "text": row["text"], "other_exchange": i})
-        prior[len(context)] = row
+        new = rows[job["first"] - 1 :]
+        context, prior = earlier_exchanges(archive.related(db, job, new))
+        relevant = ()
+        if sum(len(str(r["text"])) + OVERHEAD for r in rows) > HISTORY and semantic.questions(new):
+            local = archive.related(db, job, new, same_chat=True)
+            relevant = tuple(r["n"] + len(context) for r in local)
     for row in rows:
         if isinstance(n := row.get("in_reply_to"), int):
             row["in_reply_to"] = n + len(context)
     marks = []
-    for part, window in enumerate(windows(context + rows, len(context) + job["first"])):
+    for part, window in enumerate(windows(context + rows, len(context) + job["first"], relevant)):
         result = review_part(job, part, window)
         if result is None:
             return

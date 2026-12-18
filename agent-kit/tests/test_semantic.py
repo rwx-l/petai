@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from tailor import archive, automatic, bookmarks, semantic
+from tailor.recognition import Occasion
+from tailor.review import Row
 
 
 def test_local_search(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,3 +59,69 @@ def test_local_search(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     automatic.forget(chat, apply=True)
     with bookmarks.storage() as db:
         assert db.execute("SELECT count(*) FROM minilm WHERE chat=?", (chat,)).fetchone()[0] == 0
+
+
+def test_long_chat_paraphrase(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recall an old answer even when newer messages fill the entire review budget.
+
+    Why: a paraphrase with no shared words can fall outside the recent history.
+    How: give a question and an old answer the same vector among many distractions.
+    Covers: semantic selection, stable numbering and updates in another chat in order.
+    Not covered: actual embedding quality.
+    """
+
+    def encode(texts: list[str]) -> list[bytes]:
+        return [
+            struct.pack("<384f", *[1.0 if "bike" in t or "bicycle" in t else 0.0, *([0.0] * 383)])
+            for t in texts
+        ]
+
+    monkeypatch.setattr(semantic, "encode", encode)
+    monkeypatch.setattr(semantic, "installed", lambda: True)
+    automatic.configure(True)
+    history: list[dict[str, object]] = [
+        {"event": "user", "text": "First request."},
+        {"event": "assistant", "text": "Preferred transport?"},
+        {"event": "user", "text": "Ride a bike."},
+    ]
+    history.extend({"event": "user", "text": "More material. " * 100} for _ in range(55))
+    with bookmarks.storage() as db:
+        archive.append(
+            db,
+            "demo",
+            "claude",
+            "older",
+            [
+                {"event": "user", "text": "Bicycle trips require a map."},
+                {"event": "user", "text": "Bicycle trips no longer require a map."},
+            ],
+            history=True,
+        )
+        db.commit()
+        archive.append(db, "demo", "codex", "active", history, history=True)
+        db.commit()
+        job = archive.append(
+            db,
+            "demo",
+            "codex",
+            "active",
+            [*history, {"event": "assistant", "text": "Take a bicycle?"}],
+        )
+    assert job is not None
+    requests = []
+
+    def review(rows: list[Row], first: int) -> list[Occasion]:
+        requests.append(rows)
+        assert rows[0]["text"] == "Bicycle trips require a map."
+        assert rows[1]["text"] == "Bicycle trips no longer require a map."
+        assert rows[0]["other_chat"] == rows[1]["other_chat"]
+        assert len(rows) < len(history)
+        answer = next(n for n, r in enumerate(rows, 1) if r["text"] == "Ride a bike.")
+        return [Occasion("repeated-question", first, 0, 15, answer, "Transport")]
+
+    monkeypatch.setattr(automatic, "recognise", review)
+    automatic.process(job)
+    assert len(requests) == 1
+    mark = json.loads(bookmarks.pending())
+    output = "".join(bookmarks.open_bookmark(mark["id"], None))
+    assert json.loads(output.splitlines()[-1])["earlier_answer"] == 3

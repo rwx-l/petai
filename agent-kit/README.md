@@ -107,7 +107,8 @@ hide similar items. Forgetting a chat also removes its ratings.
 ### Matching earlier answers
 
 An optional [local MiniLM installation](integrations/encoder/README.md)
-helps Tailor recognise paraphrases across conversations. It compares
+helps Tailor recognise paraphrases across conversations and find older
+answers in a long conversation. It compares
 questions with earlier exchanges within the project on the machine.
 Tailor caches vectors with the chat and deletes them with it. The
 reviewer still checks whether the earlier answer applies.

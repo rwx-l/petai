@@ -257,7 +257,9 @@ def keywords(text: str) -> set[str]:
     }
 
 
-def related(db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row]) -> list[sqlite3.Row]:
+def related(
+    db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row], *, same_chat: bool = False
+) -> list[sqlite3.Row]:
     terms = keywords(
         " ".join(str(r["text"]) for r in rows if r["event"] in ("question", "assistant"))
     )
@@ -268,11 +270,17 @@ def related(db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row]) -> list[s
         JOIN chats c ON r.chat=c.id
         LEFT JOIN replies a ON a.chat=r.chat AND a.n=r.n
         LEFT JOIN records p ON p.chat=r.chat AND p.n=coalesce(a.prompt,r.n-1) AND p.event IN ('question','assistant')
-        WHERE c.project=? AND r.chat<>? AND r.event='user' AND r.rowid <
+        WHERE c.project=? AND (r.chat=?)=? AND r.event='user' AND r.rowid <
            (SELECT rowid FROM records WHERE chat=? AND n=?)
         ORDER BY r.rowid DESC
     """,
-        (job["project"], job["chat"], job["chat"], job["last"]),
+        (
+            job["project"],
+            job["chat"],
+            same_chat,
+            job["chat"],
+            job["first"] if same_chat else job["last"],
+        ),
     ).fetchall()
     similarities = semantic.scores(db, rows, candidates)
 
