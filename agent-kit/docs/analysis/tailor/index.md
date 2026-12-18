@@ -46,12 +46,15 @@ measure the precision of each excerpt.
 
 ### Private history, evaluated locally
 
-The import snapshot contained 58 chats, 2,751 filtered records and
-5,449 indexed passages in five checkouts with data. All passages had
+The import snapshot contained 61 chats, 2,819 filtered records and
+5,527 indexed passages in six checkouts with data. All passages had
 vectors. The archive reported zero gaps and passed SQLite integrity
 checks. Import left the 256 bookmarks and nine reviews unchanged.
-The available saved files contributed 37 Codex and 21 Claude Code chats.
-The OpenCode plugin captures future completed sessions. The importer
+The available saved files contributed 39 Codex and 22 Claude Code chats.
+A file audit recovered a nested Claude chat, a checkout outside the
+home directory and a Codex chat with an interrupted timestamp line.
+Only a metadata fragment without a payload was skipped. Damaged
+message bodies still invalidate import. The OpenCode plugin captures future completed sessions. The importer
 reads Codex, Claude Code and saved Petai files.
 
 For each structured question with an identifiable answer, remove the
@@ -67,12 +70,13 @@ independent estimate of natural paraphrase recall.
 | B | 9 | 8 | 9 | 9 | 9 | 8 |
 | C | 9 | 9 | 9 | 9 | 9 | 8 |
 | D | 0 | — | — | — | — | — |
-| E | 28 | 28 | 28 | 28 | 28 | 20 |
+| E | 39 | 39 | 38 | 39 | 39 | 30 |
+| F | 0 | — | — | — | — | — |
 
 The vector-only result for A fell below 95%. A full cosine scan ranked
 the missed answer 105th. Increasing the shortlist alone would not
 recover it in ten results. Word ranking placed it first. The combined
-method and preflight each recovered 56/56, with 45/56 first for
+method and preflight each recovered 67/67, with 55/67 first for
 preflight. No private prompts, identifiers or vectors are in the fixtures.
 
 ### Capacity and latency
@@ -141,7 +145,9 @@ uv run pytest
 uv run python tests/cases/index/cli.py --chats 10000
 ```
 
-For a smaller run omit `--chats 10000`. Run the following from each
+The regular test suite checks the 24 literal answer targets. When the
+encoder is installed it also checks automatic recall and withdrawals
+for those cases. For a smaller benchmark omit `--chats 10000`. Run the following from each
 project separately, with KIT set to the absolute Agent Kit directory.
 
 ```sh

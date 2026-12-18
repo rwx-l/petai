@@ -347,3 +347,45 @@ def test_late_identifier(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         start = note["start"]
         assert isinstance(start, int)
         assert text[start:].startswith(str(note["text"]).strip("…"))
+
+
+def test_labelled_answers() -> None:
+    """Keep labelled answer coverage in the regular offline test suite.
+
+    Why: changes to ranking and excerpt selection can silently reduce recall.
+    How: search all labelled exchanges in one archive with competing answers.
+    Covers: literal lookup everywhere and preflight with an installed MiniLM helper.
+    Not covered: million-record latency, the reviewer or private conversations.
+    """
+    folder = Path(__file__).parent / "cases"
+    cases = json.loads((folder / "retrieval.json").read_text())
+    cases.extend(json.loads((folder / "index/scopes.json").read_text()))
+    with sqlite3.connect(":memory:") as db:
+        db.row_factory = sqlite3.Row
+        archive.initialise_archive(db)
+        for i, (question, answer, _, *later) in enumerate(cases):
+            rows: list[Row] = [
+                {"event": "question", "text": question},
+                {"event": "user", "text": answer},
+            ]
+            rows.extend({"event": "user", "text": text} for text in later)
+            archive.append(db, "demo", "claude", str(i), rows, history=True)
+            db.commit()
+        indexed = index.build(db, "demo")
+        recovered = 0
+        for i, (_, answer, query, *later) in enumerate(cases):
+            (hit,) = search.find(db, "demo", answer, mode="exact")
+            assert (hit["session"], hit["n"]) == (str(i), 2)
+            if indexed["encoder"]:
+                citations = set()
+                for note in memory.suggestions(db, "demo", query):
+                    if note["chat"] == hit["chat"]:
+                        citations.add(note["record"])
+                        following = note.get("following")
+                        if isinstance(following, dict):
+                            citations.add(following["record"])
+                recovered += 2 in citations
+                if later:
+                    assert {2, 3} <= citations
+        if indexed["encoder"]:
+            assert recovered >= 0.95 * len(cases)
