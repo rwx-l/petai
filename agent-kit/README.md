@@ -171,7 +171,9 @@ in Codex with `/hooks`.
 The OpenCode plugin includes preflight on the model request. Petai uses
 it only for saved chat. Disable automatic context and new reviews
 together with `tailor auto disable`. Manual search remains available.
-See [measurements and limitations](docs/analysis/tailor/index.md).
+See [how each command triggers indexing](docs/analysis/tailor/triggers.md),
+[the algorithm comparison](docs/analysis/tailor/index.md) and
+[the research appendix](docs/analysis/tailor/retrieval-research.md).
 
 ### Retention and limits
 
