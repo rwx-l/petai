@@ -278,6 +278,10 @@ def forget(chat: str, *, apply: bool) -> str:
                 "DELETE FROM inspections WHERE id IN (SELECT id FROM bookmarks WHERE path=?)",
                 ("archive:" + chat,),
             )
+            db.execute(
+                "DELETE FROM feedback WHERE id IN (SELECT id FROM bookmarks WHERE path=?)",
+                ("archive:" + chat,),
+            )
             db.execute("DELETE FROM bookmarks WHERE path=?", ("archive:" + chat,))
             db.execute("DELETE FROM replies WHERE chat=?", (chat,))
             db.execute("DELETE FROM minilm WHERE chat=?", (chat,))

@@ -90,6 +90,19 @@ as untrusted. After inspection, `resolve` stores the finding, reason and
 verification method and removes the ID from pending work. Reopen it to
 see the inspection history.
 
+### Prioritise bookmarks across projects
+
+Run `tailor feedback "$id" useful` to prioritise a bookmark or
+`tailor feedback "$id" dismiss` to set it aside. Review dismissed IDs
+with `tailor dismissed`. Use `tailor feedback "$id" clear` to undo
+either rating. An existing inspection stays resolved.
+
+`pending` puts useful bookmarks first. Other bookmarks move up or down
+according to shared words in rated labels of the same kind, across all
+projects. Ties keep their original order. Ranking reads local metadata
+only. Ratings never change capture, send evidence between projects or
+hide similar items. Forgetting a chat also removes its ratings.
+
 ### Matching earlier answers
 
 An optional [local MiniLM installation](integrations/encoder/README.md)

@@ -1,9 +1,12 @@
 """Private local bookmarks and inspections."""
 
 import json
+import math
 import os
+import re
 import sqlite3
 import stat
+from collections import defaultdict
 from collections.abc import Generator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
@@ -11,7 +14,7 @@ from pathlib import Path
 from uuid import uuid7
 
 from tailor import ReviewError
-from tailor.archive import archived_preview, initialise_archive
+from tailor.archive import archived_preview, initialise_archive, keywords
 from tailor.project import checkout, project_root
 from tailor.rollout import Boundary, capture, preview
 
@@ -77,6 +80,10 @@ def storage() -> Generator[sqlite3.Connection]:
         db.row_factory = sqlite3.Row
         initialise(db)
         initialise_archive(db)
+        db.execute("""CREATE TABLE IF NOT EXISTS feedback (
+            id TEXT PRIMARY KEY REFERENCES bookmarks(id),
+            rating TEXT NOT NULL CHECK(rating IN ('useful','dismiss'))
+        )""")
         db.commit()
         yield db
 
@@ -121,19 +128,64 @@ def bookmark(kind: str, observation: str) -> None:
         return
 
 
-def pending() -> str:
+def feedback(identifier: str, rating: str) -> None:
+    """Only explicit ratings affect ordering. An inspection is a separate operation."""
     with storage() as db:
-        rows = db.execute("""
-            SELECT id, created, project, source, session, kind, observation
-            FROM bookmarks LEFT JOIN inspections USING(id)
-            WHERE resolved IS NULL ORDER BY id
-        """)
+        db.execute("BEGIN IMMEDIATE")
+        lookup(db, identifier)
+        if rating == "clear":
+            db.execute("DELETE FROM feedback WHERE id=?", (identifier,))
+        else:
+            db.execute("INSERT OR REPLACE INTO feedback VALUES (?,?)", (identifier, rating))
+
+
+def features(row: sqlite3.Row) -> set[str]:
+    # Ignore coordinates and host names shared by otherwise unrelated marks.
+    label = re.split(r" \(\w+ \d+, \d+-\d+\)", row["observation"], maxsplit=1)[0]
+    return keywords(label) - {"chose", "choose", "selected", "picked", "assumed", "using"}
+
+
+def rank(db: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[sqlite3.Row]:
+    """Sum signed cosine similarities by kind without opening any conversations."""
+    weights: defaultdict[tuple[str, str], float] = defaultdict(float)
+    for example in db.execute(
+        "SELECT kind,observation,rating FROM bookmarks JOIN feedback USING(id)"
+    ):
+        words = features(example)
+        vote = 1 if example["rating"] == "useful" else -1
+        for word in words:
+            weights[example["kind"], word] += vote / math.sqrt(len(words))
+    if not weights:
+        return rows
+
+    def priority(row: sqlite3.Row) -> tuple[bool, float]:
+        words = features(row)
+        value = math.fsum(weights.get((row["kind"], w), 0.0) for w in words)
+        return bool(row["rating"] == "useful"), value / math.sqrt(len(words) or 1)
+
+    return sorted(rows, key=priority, reverse=True)
+
+
+def pending(*, dismissed: bool = False) -> str:
+    with storage() as db:
+        rows = db.execute(
+            """
+            SELECT id, created, project, source, session, kind, observation, rating
+            FROM bookmarks LEFT JOIN inspections USING(id) LEFT JOIN feedback USING(id)
+            WHERE CASE WHEN ? THEN rating='dismiss'
+                 ELSE resolved IS NULL AND rating IS NOT 'dismiss' END ORDER BY id
+        """,
+            (dismissed,),
+        ).fetchall()
+        if not dismissed:
+            rows = rank(db, rows)
         return "".join(json.dumps(dict(row)) + "\n" for row in rows)
 
 
 def lookup(db: sqlite3.Connection, identifier: str) -> sqlite3.Row:
     row = db.execute(
-        "SELECT * FROM bookmarks LEFT JOIN inspections USING(id) WHERE id = ?", (identifier,)
+        "SELECT * FROM bookmarks LEFT JOIN inspections USING(id) LEFT JOIN feedback USING(id) WHERE id = ?",
+        (identifier,),
     ).fetchone()
     if not isinstance(row, sqlite3.Row):
         message = "Unknown bookmark ID."

@@ -24,6 +24,8 @@ def add_target(parser: argparse.ArgumentParser, target_help: str) -> None:
 
 def manage(args: argparse.Namespace) -> None:
     match args.source:
+        case "feedback":
+            bookmarks.feedback(args.id, args.rating)
         case "auto":
             if args.action != "status":
                 automatic.configure(args.action == "enable")
@@ -66,6 +68,10 @@ def main() -> int:
     capture.add_argument("kind", choices=bookmarks.KINDS, help="Why revisit this conversation?")
     capture.add_argument("observation", help="One non-sensitive fact, up to 160 characters.")
     commands.add_parser("pending", help="List pending bookmarks without reading transcripts.")
+    commands.add_parser("dismissed", help="List dismissed bookmarks for recovery.")
+    rate = commands.add_parser("feedback", help="Rank similar bookmarks across projects locally.")
+    rate.add_argument("id")
+    rate.add_argument("rating", choices=("useful", "dismiss", "clear"))
     settings = commands.add_parser("auto", help="Manage automatic ChatGPT reviews on this machine.")
     settings.add_argument("action", choices=("status", "enable", "disable"))
     retry = commands.add_parser(
@@ -96,12 +102,12 @@ def main() -> int:
         return background(args)
     try:
         match args.source:
-            case "auto" | "retry" | "import-history" | "chats" | "forget":
+            case "feedback" | "auto" | "retry" | "import-history" | "chats" | "forget":
                 manage(args)
             case "bookmark":
                 bookmarks.bookmark(args.kind, args.observation)
-            case "pending":
-                sys.stdout.write(bookmarks.pending())
+            case "pending" | "dismissed":
+                sys.stdout.write(bookmarks.pending(dismissed=args.source == "dismissed"))
             case "open":
                 sys.stdout.writelines(bookmarks.open_bookmark(args.id, args.skill))
             case "resolve":

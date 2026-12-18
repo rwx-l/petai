@@ -302,3 +302,44 @@ def test_nonblocking_config(rollout: Path, state: Path) -> None:
     )
     assert (result.stdout, result.stderr) == (b"", b"")
     assert not state.exists()
+
+
+def test_global_ratings(
+    rollout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: Path
+) -> None:
+    """Explicit ratings reorder related choices even in another project.
+
+    Why: an inspection says nothing about how useful a bookmark was.
+    How: rate two examples, add three other choices and reverse both ratings.
+    Covers: ranking without transcripts, recoverable dismissal, and original order after clear.
+    Not covered: whether wording similarity predicts a particular user's interests.
+    """
+
+    def listing(command: str = "pending") -> list[str]:
+        assert run(monkeypatch, command) == 0
+        return [json.loads(line)["id"] for line in capsys.readouterr().out.splitlines()]
+
+    for label in ["Retry interval", "Header colour"]:
+        assert run(monkeypatch, "bookmark", "decision", label) == 0
+    keep, skip = listing()
+    assert run(monkeypatch, "feedback", keep, "useful") == 0
+    assert run(monkeypatch, "feedback", skip, "dismiss") == 0
+    with closing(sqlite3.connect(state)) as db, db:
+        db.execute("UPDATE bookmarks SET project='elsewhere'")
+    for label in ["Header background colour", "Database storage", "Retry interval length"]:
+        assert run(monkeypatch, "bookmark", "decision", label) == 0
+    assert listing("dismissed") == [skip]
+    assert run(monkeypatch, "open", skip) == 0
+    assert "Keep names private." in capsys.readouterr().out
+    rollout.unlink()
+    with closing(sqlite3.connect(state)) as db:
+        lower, neutral, higher = [
+            r[0]
+            for r in db.execute("SELECT id FROM bookmarks WHERE project!='elsewhere' ORDER BY id")
+        ]
+    assert listing() == [keep, higher, neutral, lower]
+    for example in [keep, skip]:
+        assert run(monkeypatch, "feedback", example, "clear") == 0
+    assert listing() == [keep, skip, lower, neutral, higher]
+    assert listing("dismissed") == []
+    assert run(monkeypatch, "feedback", "missing", "useful") == 1
