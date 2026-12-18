@@ -1,4 +1,4 @@
-"""Measure Tailor retrieval. Only --local reads the current project's private archive."""
+"""Measure Tailor retrieval. Only --local and --compare-local read the current project's private archive."""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from compare import compare, compare_local
 from scale import build, targets
 
 from tailor import archive, bookmarks, index, memory, search, semantic
@@ -197,7 +198,7 @@ def benchmark(db: sqlite3.Connection) -> None:
     review(db)
 
 
-def local() -> None:
+def local(*, comparison: bool = False) -> None:
     # Query every structured answer using alternate words from its question, without options.
     project = str(project_root())
     with bookmarks.storage() as db:
@@ -208,6 +209,9 @@ def local() -> None:
           WHERE r.event='user' AND c.project=? ORDER BY r.rowid""",
             (project,),
         ).fetchall()
+        if comparison:
+            print(json.dumps(compare_local(db, project, probes)))
+            return
         results = {}
         for mode in ("preflight", "lexical", "semantic", "hybrid"):
             ranks = []
@@ -237,15 +241,28 @@ def local() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--local", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", action="store_true")
+    mode.add_argument(
+        "--compare-local",
+        action="store_true",
+        help="Compare all-role ranking in this checkout only.",
+    )
+    mode.add_argument(
+        "--compare", action="store_true", help="Compare rankers on synthetic scope changes."
+    )
     parser.add_argument("--chats", type=int, default=100)
     args = parser.parse_args()
     if args.chats < 1:
         parser.error("--chats must be positive.")
     if not semantic.installed():
         parser.error("Install the local MiniLM helper before benchmarking.")
-    if args.local:
-        local()
+    if args.compare:
+        for condition in ("plain", "explicit", "earlier", "changed", "delayed", "varied"):
+            print(json.dumps(compare(condition)), flush=True)
+        return
+    if args.local or args.compare_local:
+        local(comparison=args.compare_local)
         return
     with TemporaryDirectory() as folder, sqlite3.connect(Path(folder) / "bench.db") as db:
         db.row_factory = sqlite3.Row
