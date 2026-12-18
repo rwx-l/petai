@@ -90,7 +90,9 @@ the optional encoder to measure lexical retrieval alone.
 With account authorisation, append `--live` to score the first ten
 [recognition cases](../../../tests/cases/recognition.json) or
 `--live --holdout` for the second ten [examples](../../../tests/cases/holdout.json).
-Each command makes ten ChatGPT review requests. No project history is
+Use `--live --narrative` for [reports, recaps and mixed replies](../../../tests/cases/narrative.json).
+Each command makes ten ChatGPT review requests. Append `--repeat` for a
+second run and exact location comparison. No project history is
 read. Review unexpected matches manually. A target requires the right
 category and a quote overlapping at least half its labelled span.
 Each bookmark can satisfy one target. The labels cover specific details,
@@ -107,12 +109,50 @@ precision of all emitted bookmarks.
 The second set was written after the first prompt revision. Two runs
 found separate choices for the OS and image version within
 `ubuntu-latest`. Neither quote covered half the combined label. Another
-run selected `get` within `row.get`. The final run produced 146 marks
+run selected `get` within `row.get`. The clarification guard run produced 146 marks
 for 76 required spans, including other small choices and inferred
 assumptions. All nine required repeated questions were found. Two
 earlier runs had classified ordinary questions as decisions. The
 clarification guard rejects those cases. Selection can vary between
 runs even with a fixed prompt.
+
+### Additional bookmarks and consistency
+
+An initial blinded assessment of the 70 additional marks flagged
+three uncertain assumptions and one unsupported decision. The reviewer
+now separates commitments from summaries and checks assumptions for
+necessary dependencies. A location check found a command anchored in
+a longer configuration key. Asking for disambiguating punctuation
+located the command correctly in five further trials.
+
+Two fresh runs of all 30 examples included 84 required spans and nine
+cases expected to stay empty. Both kept those nine cases empty and
+avoided all explicitly excluded phrases.
+
+| Run | Required spans | Marks | Supported | Uncertain | Unsupported |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 84/84 | 143 | 140 | 1 | 2 |
+| Second | 84/84 | 138 | 138 | 0 | 0 |
+
+Separate Codex sessions received shuffled marks and the synthetic records
+without target labels. They rated each mark against its evidence. The
+two unsupported decisions inferred testing choices from one reported
+finding. The uncertain mark was an explicit assumption whose effect on
+implementation was unclear. This measures agreement with another pass
+by the same provider. It cannot establish human usefulness or production
+precision.
+
+Of 165 combined locations, 116 appeared in both runs. This comparison
+counts matching case, category, start, end and earlier answer, retaining
+multiplicity. Different quote lengths can reduce agreement even when
+both quotes identify the same choice. Replaying a completed host turn
+does not rerun recognition.
+
+A separate synthetic test resumed a shortened conversation with over
+130,000 characters of retained history, a withdrawn default and a
+6,881-character edit. Four requests covered the reply. All three values
+were bookmarked at their original offsets. Only the question with the
+still-applicable answer received a repeat bookmark.
 
 ### Finding an answer and recognising a repeat
 

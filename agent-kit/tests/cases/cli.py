@@ -41,7 +41,11 @@ def score(
     return matched, missing
 
 
-def recognition(filename: str) -> None:
+type Anchor = tuple[str, str, int, int, int]
+
+
+def recognition(filename: str) -> Counter[Anchor]:
+    spans: Counter[Anchor] = Counter()
     hits: Counter[str] = Counter()
     total: Counter[str] = Counter()
     for case in json.loads((HERE / filename).read_text()):
@@ -50,11 +54,12 @@ def recognition(filename: str) -> None:
         text = str(rows[-1]["text"])
         targets = case["targets"]
         counts, missing = score(text, targets, marks)
-        observed = [(m.kind, text[m.start : m.end]) for m in marks]
+        spans.update((case["name"], m.kind, m.start, m.end, m.answer) for m in marks)
+        observed = [(m.kind, text[m.start : m.end], m.label) for m in marks]
         excluded = [
             label
             for label in case.get("exclude", [])
-            if any(label in quote for _, quote in observed)
+            if any(label in quote for _, quote, _ in observed)
         ]
         if not targets and marks:
             excluded.append("expected no bookmarks")
@@ -70,7 +75,8 @@ def recognition(filename: str) -> None:
             observed,
             flush=True,
         )
-    print("matched", dict(hits), "of", dict(total))
+    print("matched", dict(hits), "of", dict(total), "bookmarks", spans.total())
+    return spans
 
 
 def retrieval() -> None:
@@ -111,8 +117,37 @@ if __name__ == "__main__":
     parser.add_argument(
         "--live", action="store_true", help="Use ChatGPT account usage on synthetic cases."
     )
-    parser.add_argument("--holdout", action="store_true", help="Score the second set of examples.")
+    suites = parser.add_mutually_exclusive_group()
+    suites.add_argument(
+        "--holdout",
+        action="store_const",
+        dest="filename",
+        const="holdout.json",
+        help="Score the second set of examples.",
+    )
+    suites.add_argument(
+        "--narrative",
+        action="store_const",
+        dest="filename",
+        const="narrative.json",
+        help="Score recaps, status reports and changed choices.",
+    )
+    parser.set_defaults(filename="recognition.json")
+    parser.add_argument(
+        "--repeat",
+        action="store_true",
+        help="Run the selected live cases twice and compare exact locations.",
+    )
     args = parser.parse_args()
     retrieval()
     if args.live:
-        recognition("holdout.json" if args.holdout else "recognition.json")
+        original = recognition(args.filename)
+        if args.repeat:
+            second = recognition(args.filename)
+            print(
+                "exact locations in both",
+                (original & second).total(),
+                "of",
+                (original | second).total(),
+                "combined",
+            )
