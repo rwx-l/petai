@@ -12,8 +12,8 @@ sentences confuses different questions with a single unanswered need.
 Self-report depends on the working agent seeing the rule and noticing
 its own assumptions. Even [Codex skill discovery](https://developers.openai.com/codex/skills/#skill-descriptions-in-codex-cli)
 can omit descriptions from the initial list. A second reader can examine
-successful work and code as well as mistakes. The tradeoff is another
-provider request per reply, with account usage and privacy implications.
+successful work and code as well as mistakes. The tradeoff is one or more
+provider requests per reply, with account usage and privacy implications.
 
 [Codex Stop](https://developers.openai.com/codex/hooks/#stop),
 [Claude Code Stop](https://code.claude.com/docs/en/hooks#stop),
@@ -29,7 +29,9 @@ disabled. It receives the conversation as data. It cannot edit guidance.
 
 1. Keep the visible prefix for review, including exact user answers.
    Reuse stored records for every bookmark. Source expiry leaves them
-   available. Refuse a rewritten prefix instead of joining unrelated text.
+   available. For a shortened history, require the same project, host
+   and session and a unique exact overlap with the archived suffix
+   containing both sides of an exchange. Refuse unverified joins.
 2. Search earlier user messages and their preceding questions in the same
    project. Use the original question when responses to multiple
    prompts arrive together or late. Combine rare word matches with
@@ -51,6 +53,22 @@ disabled. It receives the conversation as data. It cannot edit guidance.
 4. Opening an ID verifies its prefix digest and points to the span in the
    complete containing record. Resolution records a human-directed
    inspection. It never turns a model prediction into a skill edit.
+
+### Long conversations and retries
+
+Split new text at lines or spaces when possible. Each request budgets
+12,000 characters for new material, counting 80 per record and weighting
+edits four times as heavily as prose. Keep up to 32,000 characters of
+earlier chat, prioritising the first request, recent messages and earlier
+references to the same terms. Include linked questions with answers.
+Earlier exchanges from other chats have their own budget. The reviewer
+can miss a dependency across a split or a change in omitted context.
+
+Map positions back to the original record before saving. A retry reuses a
+section only for the same job, section number and digest of instructions,
+review boundary and visible input. Renew the lease before each section.
+Publish all marks together and discard checkpoints on success, disable
+or deletion. A crash before checkpointing can still repeat a request.
 
 ## Evidence
 

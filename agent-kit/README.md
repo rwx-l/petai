@@ -54,7 +54,8 @@ retain chats locally and send visible messages, questions, answers and
 structured edits to OpenAI. A background Codex review runs after each
 completed reply in each connected project. It uses your ChatGPT account,
 including any credits allowed by your account settings. Tailor requires
-ChatGPT sign-in and rejects API-key login. It cannot cap plan usage.
+ChatGPT sign-in and rejects API-key login. Large edits and long replies
+can require several requests. Tailor cannot cap plan usage.
 
 Install Tailor and sign in to Codex. Configure the hosts you use.
 
@@ -135,10 +136,14 @@ Raw terminal output and reasoning records are excluded. Credential
 filtering is best effort. Use `[[private:...]]` for sensitive passages.
 The reviewer can miss implicit choices, edits made through the shell,
 or answers with little shared vocabulary. Unsupported formats, missing
-history or a rewritten prefix can prevent capture. `auto status` shows
-review counts and failure categories. A timeout or failed process can
+history or a rewritten prefix can prevent capture. Tailor can reconnect
+a shortened chat when it starts with a unique, unchanged final exchange
+from the archive. Check `tailor auto status` for `history_gaps`, the
+number of chats it could not reconnect, along with review counts and
+failure categories. A timeout or failed process can
 trigger two more attempts after 15 and 90 seconds. Each attempt can
-consume account usage. A later reply recovers queued work or a worker
+consume account usage. When retrying a long reply, Tailor reuses
+completed sections if their reviewer input is unchanged. A later reply recovers queued work or a worker
 that stalled for five minutes. Sign-in failures stop immediately.
 After fixing the cause, preview failed and stalled work with
 `tailor retry` and run `tailor retry --apply` to resubmit it.

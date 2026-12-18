@@ -1,18 +1,21 @@
 """Queue one independent review per completed reply and retain its evidence."""
 
+import hashlib
 import json
 import os
 import sqlite3
 import subprocess
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid7
 
 from tailor import ReviewError, archive, semantic
 from tailor.bookmarks import storage
-from tailor.recognition import Occasion, recognise
+from tailor.recognition import INSTRUCTIONS, Occasion, recognise
 from tailor.review import Row
+from tailor.windows import Window, windows
 
 FAILURES = (
     OSError,
@@ -36,6 +39,7 @@ def configure(active: bool) -> None:
             db.execute("INSERT OR IGNORE INTO automatic VALUES (1)")
         else:
             db.execute("DELETE FROM automatic")
+            db.execute("DELETE FROM checkpoints")
             db.execute(
                 "UPDATE reviews SET status='cancelled' WHERE status IN ('queued','running','retry')"
             )
@@ -54,6 +58,7 @@ def status() -> str:
             {
                 "enabled": enabled(db),
                 "chats": chats,
+                "history_gaps": db.execute("SELECT count(*) FROM gaps").fetchone()[0],
                 "reviews": counts,
                 "errors": reasons,
                 "local_encoder": semantic.installed(),
@@ -158,6 +163,38 @@ def claim(identifier: str) -> int | None:
         return int(row["attempts"]) if row else None
 
 
+def review_part(job: sqlite3.Row, part: int, window: Window) -> list[Occasion] | None:
+    """Reuse a successful part only on retry of this job with identical evidence."""
+    rows = window.rows()
+    digest = hashlib.sha256(
+        json.dumps([INSTRUCTIONS, window.first, rows], sort_keys=True).encode()
+    ).hexdigest()
+    key = (job["id"], job["attempts"])
+    with storage() as db:
+        lease = db.execute(
+            """UPDATE reviews SET due=unixepoch()+?
+               WHERE id=? AND status='running' AND attempts=?""",
+            (LEASE, *key),
+        )
+        if not lease.rowcount:
+            return None
+        cached = db.execute(
+            "SELECT marks FROM checkpoints WHERE job=? AND part=? AND digest=?",
+            (job["id"], part, digest),
+        ).fetchone()
+    if cached:
+        marks = [Occasion(**m) for m in json.loads(cached["marks"])]
+    else:
+        marks = recognise(rows, window.first)
+        with storage() as db:
+            db.execute(
+                """INSERT OR REPLACE INTO checkpoints
+                   SELECT id,?,?,? FROM reviews WHERE id=? AND status='running' AND attempts=?""",
+                (part, digest, json.dumps([asdict(m) for m in marks]), *key),
+            )
+    return [window.restore(m) for m in marks]
+
+
 def run_review(identifier: str, attempt: int) -> None:
     with storage() as db:
         job = db.execute(
@@ -178,22 +215,22 @@ def run_review(identifier: str, attempt: int) -> None:
             context.append({"event": "assistant", "text": row["prompt"], "other_exchange": i})
         context.append({"event": "user", "text": row["text"], "other_exchange": i})
         prior[len(context)] = row
-    with storage() as db:
-        if not db.execute(
-            "SELECT 1 FROM reviews WHERE id=? AND status='running' AND attempts=?",
-            (identifier, attempt),
-        ).fetchone():
-            return
     for row in rows:
         if isinstance(n := row.get("in_reply_to"), int):
             row["in_reply_to"] = n + len(context)
-    marks = recognise(context + rows, len(context) + job["first"])
+    marks = []
+    for part, window in enumerate(windows(context + rows, len(context) + job["first"])):
+        result = review_part(job, part, window)
+        if result is None:
+            return
+        marks.extend(result)
     with storage() as db:
         updated = db.execute(
             "UPDATE reviews SET status='done' WHERE id=? AND status='running' AND attempts=?",
             (identifier, attempt),
         )
         if updated.rowcount:
+            db.execute("DELETE FROM checkpoints WHERE job=?", (identifier,))
             for mark in marks:
                 store_mark(db, job, mark, prior, len(context))
 
@@ -286,7 +323,12 @@ def forget(chat: str, *, apply: bool) -> str:
             db.execute("DELETE FROM replies WHERE chat=?", (chat,))
             db.execute("DELETE FROM minilm WHERE chat=?", (chat,))
             db.execute("DELETE FROM records WHERE chat=?", (chat,))
+            db.execute(
+                "DELETE FROM checkpoints WHERE job IN (SELECT id FROM reviews WHERE chat=?)",
+                (chat,),
+            )
             db.execute("DELETE FROM reviews WHERE chat=?", (chat,))
+            db.execute("DELETE FROM gaps WHERE chat=?", (chat,))
             db.execute("DELETE FROM chats WHERE id=?", (chat,))
         return json.dumps({"deleted": apply, **dict(selected)})
 

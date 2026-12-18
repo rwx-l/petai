@@ -44,6 +44,10 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     db.execute("""CREATE TABLE IF NOT EXISTS anchors (
         id TEXT PRIMARY KEY, start INTEGER, stop INTEGER, answer_chat TEXT, answer_n INTEGER
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS checkpoints (
+        job TEXT, part INTEGER, digest TEXT, marks TEXT, PRIMARY KEY(job,part)
+    )""")
+    db.execute("CREATE TABLE IF NOT EXISTS gaps (chat TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS automatic (enabled INTEGER PRIMARY KEY)")
 
 
@@ -84,6 +88,55 @@ def link_answers(db: sqlite3.Connection, chat: str, rows: list[Row]) -> None:
                 db.execute("DELETE FROM minilm WHERE chat=? AND n=?", (chat, n))
 
 
+def reconnect(previous: list[Row], rows: list[Row]) -> list[Row] | None:
+    """Require a unique, unchanged suffix containing a user and an agent record."""
+    old = [(r["event"], r["text"]) for r in previous]
+    new = [(r["event"], r["text"]) for r in rows]
+    # A delayed delivery of an older prefix adds no evidence.
+    if old[: len(new)] == new:
+        return previous
+    starts = [i for i, pair in enumerate(old) if pair == new[0] and i > 0]
+    for start in starts:
+        overlap = old[start:]
+        if new[: len(overlap)] != overlap:
+            continue
+        roles = {event for event, _ in overlap}
+        if "user" not in roles or not roles.intersection({"assistant", "question"}):
+            return None
+        if old[0 : len(overlap)] == overlap or any(
+            old[i : i + len(overlap)] == overlap for i in starts if i < start
+        ):
+            return None
+        tail = [row.copy() for row in rows[len(overlap) :]]
+        for row in tail:
+            if isinstance(n := row.get("in_reply_to"), int):
+                row["in_reply_to"] = n + start
+        return previous + tail
+    return None
+
+
+def align(
+    db: sqlite3.Connection, chat: str, rows: list[Row]
+) -> tuple[int, list[Row], list[str]] | None:
+    last = db.execute(
+        "SELECT n,digest FROM records WHERE chat=? ORDER BY n DESC LIMIT 1", (chat,)
+    ).fetchone()
+    hashes = list(digests(rows))
+    if last is None:
+        return 0, rows, hashes
+    count = int(last["n"])
+    if count > len(rows) or hashes[count - 1] != last["digest"]:
+        previous = read(db, chat, count, last["digest"])
+        merged = reconnect(previous, rows)
+        if merged is None:
+            db.execute("INSERT OR IGNORE INTO gaps VALUES (?)", (chat,))
+            return None
+        rows = merged
+        hashes = list(digests(rows))
+    db.execute("DELETE FROM gaps WHERE chat=?", (chat,))
+    return count, rows, hashes
+
+
 def append(
     db: sqlite3.Connection,
     project: str,
@@ -106,13 +159,10 @@ def append(
         "SELECT id FROM chats WHERE project=? AND source=? AND session=?",
         (project, source, session),
     ).fetchone()[0]
-    last = db.execute(
-        "SELECT n,digest FROM records WHERE chat=? ORDER BY n DESC LIMIT 1", (chat,)
-    ).fetchone()
-    count = 0 if last is None else last["n"]
-    hashes = list(digests(rows))
-    if last is not None and (count > len(rows) or hashes[count - 1] != last["digest"]):
-        raise ValueError
+    aligned = align(db, chat, rows)
+    if aligned is None:
+        return None
+    count, rows, hashes = aligned
     link_answers(db, chat, rows)
     if count == len(rows):
         return None
