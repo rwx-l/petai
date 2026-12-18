@@ -1,0 +1,14 @@
+[
+ ["Which time zone applies to Orion exports?", "UTC across Orion.", "Which timezone should Orion's next export use?", "I withdraw that default. Ask each time."],
+ ["Who reviews a release in Lyon?", "The duty engineer.", "Whose approval do we need to ship in Lyon?", "Actually, don't apply that rule any more."],
+ ["How should Atlas handle diagnostic logs?", "Encrypt them at rest.", "Do Atlas debug traces require encryption?", "That requirement has expired."],
+ ["What delimiter for the invoice feed?", "Tabs.", "How do we separate fields in the invoice feed?", "Forget that choice."],
+ ["Do we allow anonymous purchases?", "Only for the shop.", "Can customers check out as guests?", "I've changed my mind. Ask me each time."],
+ ["What storage engine should the test suite use?", "SQLite in memory.", "Which database runs our tests?", "Cancel my last instruction."],
+ ["What naming scheme for Python modules?", "Lowercase with underscores.", "How should I name this Python module?"],
+ ["How many times should webhooks be retried?", "Four times.", "After how many failed webhook deliveries do we stop?"],
+ ["Where should the recovery manual go?", "In the public handbook.", "Where do I publish disaster recovery instructions?"],
+ ["Which interpreter does the invoice worker run?", "Python 3.15.", "What Python version do invoice jobs use?"],
+ ["How do we format JPY totals?", "Round to whole yen.", "How many decimals in Japanese currency amounts?"],
+ ["When should the audit export run?", "At midnight every Friday.", "What's the schedule for exporting the audit report?"]
+]

@@ -41,16 +41,18 @@ def codex_messages(data: list[Row]) -> Iterator[Row]:
     record = next(records, None)
     for index, row in enumerate(data, 1):
         if row.get("type") == "event_msg":
-            yield from codex_edits(obj(row.get("payload")))
+            for change in codex_edits(obj(row.get("payload"))):
+                yield {**change, "at": row.get("timestamp")}
         while record is not None and record.get("entry") == index:
             if "questions" in record:
                 for question in parts(record["questions"]):
-                    yield prompt(question)
+                    yield {**prompt(question), "at": record.get("at")}
             elif record.get("event") in ("user", "assistant"):
                 yield {
                     "event": record["event"],
                     "text": record["text"],
                     "prompt": record.get("prompt"),
+                    "at": record.get("at"),
                 }
             record = next(records, None)
 
@@ -108,13 +110,18 @@ def claude_messages(data: list[Row]) -> Iterator[Row]:
         for part in content(row["type"], msg.get("content")):
             if part["event"] == "question":
                 asked.add(str(part["text"]).split("\n- ", 1)[0])
-            yield part
+            yield {**part, "at": row.get("timestamp")}
         result = row.get("toolUseResult")
         if isinstance(result, dict) and isinstance(result.get("answers"), dict):
             for key, answer in result["answers"].items():
                 if key in asked:
                     asked.remove(key)
-                    yield {"event": "user", "text": answer, "prompt": key}
+                    yield {
+                        "event": "user",
+                        "text": answer,
+                        "prompt": key,
+                        "at": row.get("timestamp"),
+                    }
 
 
 def opencode_messages(data: list[Row]) -> Iterator[Row]:
@@ -141,6 +148,8 @@ def visible(records: Iterable[Row]) -> list[Row]:
             continue
         if text.strip():
             entry: Row = {"event": event, "text": redact(text)}
+            if isinstance(record.get("at"), str):
+                entry["at"] = record["at"]
             if event == "question":
                 positions[text.split("\n- ", 1)[0]] = len(rows) + 1
             elif event == "user" and isinstance(label := record.get("prompt"), str):

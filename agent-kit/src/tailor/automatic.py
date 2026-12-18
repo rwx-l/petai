@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid7
 
-from tailor import ReviewError, archive, semantic
+from tailor import ReviewError, archive, index, search, semantic
 from tailor.bookmarks import storage
 from tailor.recognition import INSTRUCTIONS, Occasion, recognise
 from tailor.review import Row
@@ -216,6 +216,31 @@ def earlier_exchanges(matches: list[sqlite3.Row]) -> tuple[list[Row], dict[int, 
     return context, prior
 
 
+def historical_work(db: sqlite3.Connection, job: sqlite3.Row, new: list[Row]) -> list[Row]:
+    """Offer earlier project edits and decisions without making them answer citations."""
+    query = " ".join(str(row["text"]) for row in new if row["event"] != "user")[:1024]
+    if not query.strip():
+        return []
+    boundary = db.execute(
+        "SELECT rowid FROM records WHERE chat=? AND n=?", (job["chat"], job["first"])
+    ).fetchone()[0]
+    scope = search.Scope(job["project"], chat=job["chat"], before=boundary)
+    context: list[Row] = []
+    for row in search.candidates(db, scope, [query]):
+        if row["event"] not in ("assistant", "edit"):
+            continue
+        context.append(
+            {
+                "event": row["event"],
+                "text": row["text"][row["start"] : row["stop"]],
+                "other_exchange": -len(context) - 1,
+            }
+        )
+        if len(context) == 4:
+            break
+    return context
+
+
 def run_review(identifier: str, attempt: int) -> None:
     with storage() as db:
         job = db.execute(
@@ -230,6 +255,7 @@ def run_review(identifier: str, attempt: int) -> None:
         rows = archive.read(db, job["chat"], job["last"], job["digest"])
         new = rows[job["first"] - 1 :]
         context, prior = earlier_exchanges(archive.related(db, job, new))
+        context.extend(historical_work(db, job, new))
         relevant = ()
         if sum(len(str(r["text"])) + OVERHEAD for r in rows) > HISTORY and semantic.questions(new):
             local = archive.related(db, job, new, same_chat=True)
@@ -289,6 +315,19 @@ def process(identifier: str) -> None:
 
 
 def work(identifier: str) -> None:
+    # Index independently of reviewer login and provider availability.
+    with storage() as db:
+        project = db.execute(
+            "SELECT project FROM reviews JOIN chats ON chat=chats.id WHERE reviews.id=?",
+            (identifier,),
+        ).fetchone()
+        if project and enabled(db) and semantic.installed():
+            try:
+                while enabled(db) and (batch := index.pending(db, project[0])):
+                    index.embed(db, project[0], batch, [])
+            except OSError, ValueError, subprocess.SubprocessError:
+                # Keep the missing vectors pending. Lexical review can still proceed.
+                db.rollback()
     process(identifier)
     # A crashed worker cannot schedule its own replacement. Subsequent host
     # events provide a wake-up even after a restart or failed launch.
@@ -340,7 +379,6 @@ def forget(chat: str, *, apply: bool) -> str:
             )
             db.execute("DELETE FROM bookmarks WHERE path=?", ("archive:" + chat,))
             db.execute("DELETE FROM replies WHERE chat=?", (chat,))
-            db.execute("DELETE FROM minilm WHERE chat=?", (chat,))
             db.execute("DELETE FROM records WHERE chat=?", (chat,))
             db.execute(
                 "DELETE FROM checkpoints WHERE job IN (SELECT id FROM reviews WHERE chat=?)",

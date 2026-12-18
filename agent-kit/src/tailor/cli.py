@@ -3,10 +3,12 @@
 import argparse
 import json
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
-from tailor import ReviewError, automatic, bookmarks, hosts
+from tailor import ReviewError, automatic, bookmarks, hosts, index, memory
+from tailor.project import project_root
 from tailor.review import SOURCES, file_records, obj, prepare
 
 
@@ -20,6 +22,76 @@ def add_target(parser: argparse.ArgumentParser, target_help: str) -> None:
     parser.add_argument("--start", type=int, default=1, help="First evidence record (1-based).")
     parser.add_argument("--end", type=int, help="Last evidence record, inclusive.")
     parser.add_argument("--skill", help="Include this project's current skill as a candidate.")
+
+
+def local(args: argparse.Namespace) -> None:
+    project = str(project_root())
+    with bookmarks.storage() as db:
+        match args.source:
+            case "index":
+                if args.rebuild and not args.apply:
+                    print(json.dumps({"rebuild": project, "apply": False}))
+                    return
+                print(json.dumps(index.build(db, project, rebuild=args.rebuild)))
+            case "recall":
+                print(
+                    json.dumps(
+                        memory.recall(
+                            db,
+                            project,
+                            args.query,
+                            args.mode,
+                            args.limit,
+                            args.since,
+                            args.until,
+                            args.event,
+                        )
+                    )
+                )
+            case "evidence":
+                print(json.dumps(memory.evidence(db, project, args.chat, args.end)))
+            case "discover":
+                print(
+                    json.dumps(
+                        {
+                            "notice": "Shared terms are leads. Check the evidence for each occurrence.",
+                            "leads": memory.discover(db, project, args.limit),
+                        }
+                    )
+                )
+
+
+def positive(value: str) -> int:
+    if int(value) < 1:
+        message = "Use a positive number."
+        raise argparse.ArgumentTypeError(message)
+    return int(value)
+
+
+def index_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    build = commands.add_parser("index", help="Finish local indexing for the current project.")
+    build.add_argument(
+        "--rebuild", action="store_true", help="Preview rebuilding from the archive."
+    )
+    build.add_argument("--apply", action="store_true", help="Apply the rebuild.")
+    recall = commands.add_parser("recall", help="Find earlier project evidence with context.")
+    recall.add_argument("query")
+    recall.add_argument(
+        "--mode", choices=("hybrid", "exact", "semantic", "lexical"), default="hybrid"
+    )
+    recall.add_argument("--since", type=memory.date, help="UTC date YYYY-MM-DD inclusive.")
+    recall.add_argument("--until", type=memory.date, help="UTC date YYYY-MM-DD exclusive.")
+    recall.add_argument("--event", choices=("user", "assistant", "edit", "question"))
+    recall.add_argument("--limit", type=positive, default=10)
+    evidence = commands.add_parser("evidence", help="Verify and read a project conversation.")
+    evidence.add_argument("chat")
+    evidence.add_argument("--end", type=positive, help="Last record, inclusive.")
+    discover = commands.add_parser(
+        "discover", help="Find recurring bookmark terms across project chats."
+    )
+    discover.add_argument("--limit", type=positive, default=10)
+    preflight = commands.add_parser("preflight", help="Read a host prompt event on stdin.")
+    preflight.add_argument("host", choices=("codex", "claude", "opencode"))
 
 
 def manage(args: argparse.Namespace) -> None:
@@ -42,7 +114,9 @@ def manage(args: argparse.Namespace) -> None:
 
 def background(args: argparse.Namespace) -> int:
     try:
-        if args.source == "process":
+        if args.source == "preflight":
+            print(memory.hook(args.host, obj(json.load(sys.stdin))))
+        elif args.source == "process":
             automatic.work(args.id)
         else:
             hosts.completed(args.host, obj(json.load(sys.stdin)))
@@ -54,11 +128,31 @@ def background(args: argparse.Namespace) -> int:
     return 0
 
 
+def dispatch(args: argparse.Namespace) -> None:
+    match args.source:
+        case "feedback" | "auto" | "retry" | "import-history" | "chats" | "forget":
+            manage(args)
+        case "index" | "recall" | "discover" | "evidence":
+            local(args)
+        case "bookmark":
+            bookmarks.bookmark(args.kind, args.observation)
+        case "pending" | "dismissed":
+            sys.stdout.write(bookmarks.pending(dismissed=args.source == "dismissed"))
+        case "open":
+            sys.stdout.writelines(bookmarks.open_bookmark(args.id, args.skill))
+        case "resolve":
+            bookmarks.resolve(args.id, args.finding, args.reason)
+        case _:
+            records = file_records(args.source, Path(args.target))
+            sys.stdout.write(prepare(args.source, records, args.start, args.end, args.skill))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Bookmark conversations and preview local evidence."
     )
     commands = parser.add_subparsers(dest="source", required=True)
+    index_commands(commands)
     for source in SOURCES:
         add_target(
             commands.add_parser(source, help=f"Preview {source} evidence."),
@@ -98,25 +192,15 @@ def main() -> int:
     resolve.add_argument("--reason", required=True)
     args = parser.parse_args()
 
-    if args.source in ("process", "hook"):
+    if args.source in ("process", "hook", "preflight"):
         return background(args)
     try:
-        match args.source:
-            case "feedback" | "auto" | "retry" | "import-history" | "chats" | "forget":
-                manage(args)
-            case "bookmark":
-                bookmarks.bookmark(args.kind, args.observation)
-            case "pending" | "dismissed":
-                sys.stdout.write(bookmarks.pending(dismissed=args.source == "dismissed"))
-            case "open":
-                sys.stdout.writelines(bookmarks.open_bookmark(args.id, args.skill))
-            case "resolve":
-                bookmarks.resolve(args.id, args.finding, args.reason)
-            case _:
-                records = file_records(args.source, Path(args.target))
-                sys.stdout.write(prepare(args.source, records, args.start, args.end, args.skill))
+        dispatch(args)
     except ReviewError as exc:
         print(f"{parser.prog}: {exc}", file=sys.stderr)
+        return 1
+    except subprocess.SubprocessError, ValueError:
+        print(f"{parser.prog}: Local indexing failed. Retry to resume.", file=sys.stderr)
         return 1
     except OSError, sqlite3.Error:
         print(f"{parser.prog}: Cannot access local bookmarks.", file=sys.stderr)

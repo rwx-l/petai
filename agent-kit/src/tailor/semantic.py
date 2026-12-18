@@ -1,10 +1,8 @@
 """Optional project-local sentence similarity for prior answer retrieval."""
 
 import json
-import math
 import os
 import re
-import sqlite3
 import struct
 import subprocess
 from pathlib import Path
@@ -20,14 +18,19 @@ def installed() -> bool:
     return (directory / "encode.py").is_file() and (directory / "bin/python").is_file()
 
 
-def encode(texts: list[str]) -> list[bytes]:
+def encode(texts: list[str], *, timeout: float = 45) -> list[bytes]:
     directory = Path.home() / ROOT
     completed = subprocess.run(  # noqa: S603  # fixed local interpreter and script, input on stdin
         [directory / "bin/python", "-I", directory / "encode.py"],
         input=json.dumps(texts).encode(),
-        env={"HOME": os.fspath(Path.home()), "HF_HUB_OFFLINE": "1", "RAYON_NUM_THREADS": "2"},
+        env={
+            "HOME": os.fspath(Path.home()),
+            "HF_HUB_OFFLINE": "1",
+            "RAYON_NUM_THREADS": "2",
+            "OPENBLAS_NUM_THREADS": "1",
+        },
         cwd=directory,
-        timeout=45,
+        timeout=timeout,
         capture_output=True,
         check=True,
     )
@@ -50,33 +53,3 @@ def questions(rows: list[Row]) -> list[str]:
             ):
                 queries.append(sentence[-1024:])
     return list(dict.fromkeys(queries))
-
-
-def scores(db: sqlite3.Connection, rows: list[Row], candidates: list[sqlite3.Row]) -> list[float]:
-    queries = questions(rows)
-    empty = [0.0] * len(candidates)
-    if not candidates or not queries or not installed():
-        return empty
-    missing = [c for c in candidates if c["vector"] is None]
-    texts = [(c["prompt"] or "")[-600:] + " " + c["text"][:600] for c in missing]
-    try:
-        vectors = encode(queries + texts)
-    except OSError, ValueError, subprocess.SubprocessError:
-        # The optional helper can be removed independently. Lexical recall still works.
-        return empty
-    if missing:
-        # Do not reinsert vectors for a chat deleted while the encoder ran.
-        db.executemany(
-            """INSERT OR IGNORE INTO minilm(chat,n,vector)
-               SELECT chat,n,? FROM records WHERE chat=? AND n=?""",
-            ((v, c["chat"], c["n"]) for v, c in zip(vectors[len(queries) :], missing, strict=True)),
-        )
-        db.commit()
-    search = [VECTOR.unpack(v) for v in vectors[: len(queries)]]
-    pending = iter(vectors[len(queries) :])
-    results = []
-    for candidate in candidates:
-        blob = candidate["vector"]
-        vector = VECTOR.unpack(next(pending) if blob is None else blob)
-        results.append(max(math.sumprod(q, vector) for q in search))
-    return results

@@ -7,6 +7,32 @@ import { join } from "node:path"
 export default Plugin.define({
   id: "tailor",
   async setup(ctx) {
+    // Amend the model request only, so retrieved text never becomes a new user turn.
+    await ctx.session.hook("context", async (request) => {
+      const last = request.messages.at(-1)
+      if (last?.role !== "user") return
+      const prompt = last.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n")
+      if (!prompt.trim()) return
+      try {
+        const cwd = ctx.location.directory
+        const child = spawn(join(homedir(), ".local/bin/tailor"), ["preflight", "opencode"], {
+          cwd, stdio: ["pipe", "pipe", "ignore"], timeout: 2000,
+        })
+        const output = await new Promise<string>((resolve) => {
+          let data = ""
+          child.stdout.setEncoding("utf8")
+          child.stdout.on("data", (chunk) => { data += chunk })
+          child.once("error", () => resolve(""))
+          child.once("close", () => resolve(data))
+          child.stdin.on("error", () => {})
+          child.stdin.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", cwd, prompt }))
+        })
+        const text = JSON.parse(output || "{}").hookSpecificOutput?.additionalContext
+        if (text) request.messages.push({ role: "user", content: [{ type: "text", text }] })
+      } catch {
+        // Missing or timed-out local context leaves the original request intact.
+      }
+    })
     await ctx.session.hook("experimental.idle", async ({ sessionID }) => {
       try {
         const messages = await ctx.session.context({ sessionID })

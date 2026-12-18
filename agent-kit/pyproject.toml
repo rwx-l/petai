@@ -5,6 +5,9 @@ description = "Prepare a saved conversation for a skill review"
 requires-python = ">=3.15"
 license = "MIT"
 license-files = ["LICENSE"]
+dependencies = [
+    "sqlite-vec==0.1.9",
+]
 
 [project.scripts]
 tailor = "tailor.cli:main"

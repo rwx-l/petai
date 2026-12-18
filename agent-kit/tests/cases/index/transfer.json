@@ -1,0 +1,14 @@
+[
+ ["assistant","I chose an append-only journal over overwriting files so we can recover from interrupted writes.","Why did we decide to log changes instead of replacing the file?"],
+ ["edit","+if session.user.is_admin:\n+    grant_access()","Does authentication assume every session has a user?"],
+ ["assistant","I assumed the refresh credential remains valid between deployments.","What assumptions were made about authentication tokens?"],
+ ["edit","+await client.connect(timeout=3.25)","How long will the client wait when opening a connection?"],
+ ["user","Never include email addresses in a public demonstration.","Can the customer contact list appear in our demo?"],
+ ["assistant","The queue accepted the same webhook twice and billed the order again.","Have agents caused duplicate charges by processing an event twice?"],
+ ["assistant","We processed a duplicate payment after redelivery of the notification.","Have agents caused duplicate charges by processing an event twice?"],
+ ["user","The restriction on using background processes has been lifted.","Are workers still forbidden from running asynchronously?"],
+ ["question","Which deployment region did you want for staging?","Have we already asked where to host the test environment?"],
+ ["assistant","I verified that a read-only SQLite connection can inspect a snapshot with no write permission.","What useful discovery did we make about opening the database?"],
+ ["edit","+MAX_LOGIN_ATTEMPTS = 5","What limit did we pick on unsuccessful sign-ins?"],
+ ["assistant","We evaluated caching or storing the entire history. Local storage won because the original chat may disappear.","Why retain a local copy when we could rely on the source transcript?"]
+]
