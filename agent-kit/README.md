@@ -104,15 +104,74 @@ projects. Ties keep their original order. Ranking reads local metadata
 only. Ratings never change capture, send evidence between projects or
 hide similar items. Forgetting a chat also removes its ratings.
 
-### Matching earlier answers
+### Find evidence before asking or acting
 
-An optional [local MiniLM installation](integrations/encoder/README.md)
-helps Tailor recognise paraphrases across conversations and find older
-answers in a long conversation. It compares
-questions with earlier exchanges within the project on the machine.
-Tailor caches vectors with the chat and deletes them with it. The
-reviewer still checks whether the earlier answer applies.
-Without the helper, search uses shared words.
+Run these from the project being reviewed. Commands emit JSON. The
+index covers filtered messages, questions and edits, including chats
+without bookmarks. The archive keeps the original filtered records.
+
+```sh
+tailor import-history
+tailor index
+tailor recall 'Which timezone applies to exports?' --event user
+tailor recall 'Why was SQLite chosen?'
+tailor recall 'What happened during T008?'
+tailor recall 'authentication' --event edit --since 2026-12-01 --until 2027-01-01
+tailor recall 'auth_timeout' --mode exact
+tailor discover
+tailor evidence "$chat" --end 12
+```
+
+- `import-history` copies permitted saved history locally without queuing
+  reviews. `index` finishes missing vectors with the optional
+  [local encoder](integrations/encoder/README.md). No provider request
+  is needed for either step. Rerun after a failed batch. Preview a
+  project rebuild with `tailor index --rebuild`, then add `--apply`.
+- `recall` defaults to ten ranked candidates. Set `--limit` to change
+  that. Use `--mode lexical` for word matches, `--mode semantic` for
+  MiniLM or `--mode exact` for a case-sensitive literal containing a
+  whole word or identifier. Exact results use descending index ID,
+  which can differ from event time. Hybrid combines words and vectors and
+  can fall back to words. Use UTC dates, inclusive start and exclusive
+  end. Undated records cannot match a date bound. Bounds filter the
+  hit. Surrounding evidence can fall outside them.
+- Each match gives a chat ID, one-based record, zero-based character
+  range with exclusive end, surrounding records and linked bookmarks.
+  A ranked range identifies a passage. Exact mode locates the literal.
+  For a ticket, `possible_connections` uses the surrounding discussion
+  to look for passages without the ID. Inspect these suggestions.
+  Use `evidence` to verify the archived prefix or omit `--end` for
+  the full chat. Check source dates, scope and withdrawals before
+  applying a preference. Missing dates leave order across chats unknown.
+- `discover` surfaces repeated structured questions and recurring words
+  in same-kind bookmark labels across chats. Ratings influence the
+  order of the supporting marks. Check the evidence behind each ID.
+  Similar wording alone cannot establish a repeated mistake.
+
+### Automatic context
+
+With capture enabled, the background reviewer can receive earlier
+answers and matching agent text and edits from other chats **in the same
+project**. New records enter word search with the archive write. Local
+vector indexing runs in the detached worker.
+
+Preflight is an additional integration. It gives the active host model
+up to ten short, untrusted excerpts from this project before it replies.
+A matching question may include a linked reply. This
+can send earlier history to that host's provider and use context tokens.
+Install only with approval. To use it with Codex or Claude Code, add
+a second hook alongside Stop under `hooks`, using the absolute executable
+path. Replace `codex` with `claude` for Claude Code. Review new hooks
+in Codex with `/hooks`.
+
+```json
+{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/home/me/.local/bin/tailor preflight codex","timeout":3}]}]}}
+```
+
+The OpenCode plugin includes preflight on the model request. Petai uses
+it only for saved chat. Disable automatic context and new reviews
+together with `tailor auto disable`. Manual search remains available.
+See [measurements and limitations](docs/analysis/tailor/index.md).
 
 ### Retention and limits
 
@@ -161,7 +220,7 @@ For a single Linux executable with Python bundled, run the following from
 Linux machine.
 
 ```sh
-uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/tailor/cli.py
+uvx --python 3.15 --with sqlite-vec==0.1.9 pyinstaller@6.22.3 --collect-all sqlite_vec --onefile --name tailor --paths src --specpath build src/tailor/cli.py
 dist/tailor --help
 ```
 
