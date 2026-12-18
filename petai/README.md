@@ -62,14 +62,19 @@ repository. Files remain until you remove them. Review them before sharing.
 ### Optional automatic bookmarks
 
 If you enable [Tailor automatic capture](../agent-kit/README.md#bookmark-the-conversation)
-on this machine, each completed saved reply queues a separate Codex
-review. It sends the filtered conversation and relevant earlier answers
-from this project to OpenAI under your ChatGPT account settings. This
+on this machine, each saved chat prompt can include earlier excerpts
+from this project in the request to Claude. Petai keeps those excerpts
+out of the saved user message. This lookup runs locally and the extra
+context uses plan quota.
+
+Each completed saved reply also queues a separate Codex review. It sends
+the filtered conversation and relevant earlier answers, decisions and
+edits from this project to OpenAI under your ChatGPT account settings. This
 uses ChatGPT plan usage and may consume credits. Petai's Claude session
 still runs with its usual subscription checks and hooks disabled.
 
-Use `uv run petai chat --no-save` to exclude a session or
-`uv run tailor auto disable` to turn off future reviews across hosts.
+Use `uv run petai chat --no-save` to exclude a session from both steps or
+`uv run tailor auto disable` to turn off both across hosts.
 Tailor retains its own private local copy even if you remove the Petai
 file. Use `uv run tailor chats` to find its archive ID.
 
