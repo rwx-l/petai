@@ -8,7 +8,7 @@ from pathlib import Path
 from tailor.project import project_root
 from tailor.redaction import redact
 from tailor.review import Row, codex, obj, parts
-from tailor.rollout import read_bytes
+from tailor.rollout import check_history, read_bytes
 
 _PRIVATE_FILE = re.compile(
     r"(?i)(?:^|/)(?:\.env(?:\..*)?|credentials.*|auth\.json|.*\.pem|id_rsa)$"
@@ -41,16 +41,18 @@ def codex_messages(data: list[Row]) -> Iterator[Row]:
     record = next(records, None)
     for index, row in enumerate(data, 1):
         if row.get("type") == "event_msg":
-            yield from codex_edits(obj(row.get("payload")))
+            for change in codex_edits(obj(row.get("payload"))):
+                yield {**change, "at": row.get("timestamp")}
         while record is not None and record.get("entry") == index:
             if "questions" in record:
                 for question in parts(record["questions"]):
-                    yield prompt(question)
+                    yield {**prompt(question), "at": record.get("at")}
             elif record.get("event") in ("user", "assistant"):
                 yield {
                     "event": record["event"],
                     "text": record["text"],
                     "prompt": record.get("prompt"),
+                    "at": record.get("at"),
                 }
             record = next(records, None)
 
@@ -108,13 +110,18 @@ def claude_messages(data: list[Row]) -> Iterator[Row]:
         for part in content(row["type"], msg.get("content")):
             if part["event"] == "question":
                 asked.add(str(part["text"]).split("\n- ", 1)[0])
-            yield part
+            yield {**part, "at": row.get("timestamp")}
         result = row.get("toolUseResult")
         if isinstance(result, dict) and isinstance(result.get("answers"), dict):
             for key, answer in result["answers"].items():
                 if key in asked:
                     asked.remove(key)
-                    yield {"event": "user", "text": answer, "prompt": key}
+                    yield {
+                        "event": "user",
+                        "text": answer,
+                        "prompt": key,
+                        "at": row.get("timestamp"),
+                    }
 
 
 def opencode_messages(data: list[Row]) -> Iterator[Row]:
@@ -141,6 +148,8 @@ def visible(records: Iterable[Row]) -> list[Row]:
             continue
         if text.strip():
             entry: Row = {"event": event, "text": redact(text)}
+            if isinstance(record.get("at"), str):
+                entry["at"] = record["at"]
             if event == "question":
                 positions[text.split("\n- ", 1)[0]] = len(rows) + 1
             elif event == "user" and isinstance(label := record.get("prompt"), str):
@@ -168,10 +177,38 @@ def codex_turn(data: list[Row]) -> list[Row]:
     return rows
 
 
-def file_chat(source: str, path: Path, session: str, project: Path) -> list[Row]:
+def complete_records(source: str, path: Path) -> list[Row]:
     raw = read_bytes(path)
     complete = raw[: raw.rfind(b"\n") + 1]
-    data = [obj(json.loads(line)) for line in complete.splitlines() if line.strip()]
+    data = []
+    for line in complete.splitlines():
+        if not line.strip():
+            continue
+        # An interrupted Codex write can leave just the timestamp and ordinal key.
+        # Never skip a broken session header or anything containing a payload.
+        if (
+            source == "codex"
+            and data
+            and re.fullmatch(rb'\{"timestamp":"[0-9T:.Z+-]+","ordinal"', line)
+        ):
+            continue
+        data.append(obj(json.loads(line)))
+    return data
+
+
+def check_codex_project(meta: Row, project: Path) -> None:
+    cwd = Path(str(meta["cwd"]))
+    if not cwd.is_absolute() or project_root(cwd) != project:
+        raise ValueError
+    cwd = cwd.resolve()
+    for directory in (cwd, *cwd.parents):
+        check_history(directory / ".codex/config.toml")
+        if directory == project:
+            break
+
+
+def file_chat(source: str, path: Path, session: str, project: Path) -> list[Row]:
+    data = complete_records(source, path)
     if not data:
         raise ValueError
     header = data[0]
@@ -179,8 +216,7 @@ def file_chat(source: str, path: Path, session: str, project: Path) -> list[Row]
         meta = obj(header["payload"])
         if header["type"] != "session_meta" or meta["id"] != session:
             raise ValueError
-        if project_root(Path(str(meta["cwd"]))) != project:
-            raise ValueError
+        check_codex_project(meta, project)
         return codex_turn(data)
     if source == "claude":
         messages = [r for r in data if r.get("type") in ("user", "assistant")]

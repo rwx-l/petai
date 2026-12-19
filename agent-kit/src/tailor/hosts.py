@@ -96,8 +96,9 @@ def read_stop(source: str, project: Path, session: str, event: Row) -> list[Row]
 
 def saved(project: Path, source: str) -> Iterator[tuple[str, list[Row]]]:
     base = home(source, project)
-    if source == "claude":
-        base = base / re.sub(r"[^a-zA-Z0-9]", "-", str(project))
+    # Claude also creates sibling directories for chats started in subdirectories.
+    # Only the transcript's cwd can distinguish them from a separate checkout.
+    slug = re.sub(r"[^a-zA-Z0-9]", "-", str(project))
     for path in base.rglob("*.jsonl"):
         if path.is_symlink() or "subagents" in path.parts:
             continue
@@ -106,6 +107,8 @@ def saved(project: Path, source: str) -> Iterator[tuple[str, list[Row]]]:
             if source == "codex":
                 session = codex_id(path, project)
             elif source == "claude":
+                if path.parent.name != slug and not path.parent.name.startswith(slug + "-"):
+                    continue
                 session = str(UUID(session))
             elif not re.fullmatch("[0-9a-f]{32}", session):
                 continue

@@ -2,15 +2,13 @@
 
 import hashlib
 import json
-import math
 import re
 import sqlite3
-from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from uuid import uuid7
 
-from tailor import ReviewError, semantic
+from tailor import ReviewError, index, search, semantic
 from tailor.review import Row, prepare
 
 
@@ -25,9 +23,6 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     )""")
     db.execute("""CREATE TABLE IF NOT EXISTS replies (
         chat TEXT,n INTEGER,prompt INTEGER,PRIMARY KEY(chat,n)
-    )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS minilm (
-        chat TEXT, n INTEGER, vector BLOB CHECK(length(vector)=1536), PRIMARY KEY(chat,n)
     )""")
     db.execute("""CREATE TABLE IF NOT EXISTS reviews (
         id TEXT PRIMARY KEY, chat TEXT, first INTEGER, last INTEGER, created TEXT,
@@ -49,6 +44,7 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     )""")
     db.execute("CREATE TABLE IF NOT EXISTS gaps (chat TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS automatic (enabled INTEGER PRIMARY KEY)")
+    index.initialise(db)
 
 
 def digests(rows: list[Row]) -> Iterator[str]:
@@ -85,7 +81,8 @@ def link_answers(db: sqlite3.Connection, chat: str, rows: list[Row]) -> None:
         ):
             new = db.execute("INSERT OR IGNORE INTO replies VALUES (?,?,?)", (chat, n, question))
             if new.rowcount:
-                db.execute("DELETE FROM minilm WHERE chat=? AND n=?", (chat, n))
+                db.execute("DELETE FROM passages WHERE chat=? AND n=?", (chat, n))
+                index.add(db, chat, n, n)
 
 
 def reconnect(previous: list[Row], rows: list[Row]) -> list[Row] | None:
@@ -164,6 +161,7 @@ def append(
         return None
     count, rows, hashes = aligned
     link_answers(db, chat, rows)
+    index.dates(db, chat, rows)
     if count == len(rows):
         return None
     db.executemany(
@@ -173,6 +171,7 @@ def append(
             for i in range(count, len(rows))
         ),
     )
+    index.add(db, chat, count + 1)
     if history:
         return None
     # A newly enabled hook can see earlier turns. Only classify the completed reply.
@@ -260,53 +259,14 @@ def keywords(text: str) -> set[str]:
 def related(
     db: sqlite3.Connection, job: sqlite3.Row, rows: list[Row], *, same_chat: bool = False
 ) -> list[sqlite3.Row]:
-    terms = keywords(
-        " ".join(str(r["text"]) for r in rows if r["event"] in ("question", "assistant"))
+    cutoff = db.execute(
+        "SELECT rowid FROM records WHERE chat=? AND n=?",
+        (job["chat"], job["first"] if same_chat else job["last"]),
+    ).fetchone()[0]
+    scope = search.Scope(
+        job["project"], chat=job["chat"], same=same_chat, before=cutoff, event="user"
     )
-    candidates = db.execute(
-        """
-        SELECT r.chat,r.n,r.text,p.text AS prompt,m.vector FROM records r
-        LEFT JOIN minilm m ON m.chat=r.chat AND m.n=r.n
-        JOIN chats c ON r.chat=c.id
-        LEFT JOIN replies a ON a.chat=r.chat AND a.n=r.n
-        LEFT JOIN records p ON p.chat=r.chat AND p.n=coalesce(a.prompt,r.n-1) AND p.event IN ('question','assistant')
-        WHERE c.project=? AND (r.chat=?)=? AND r.event='user' AND r.rowid <
-           (SELECT rowid FROM records WHERE chat=? AND n=?)
-        ORDER BY r.rowid DESC
-    """,
-        (
-            job["project"],
-            job["chat"],
-            same_chat,
-            job["chat"],
-            job["first"] if same_chat else job["last"],
-        ),
-    ).fetchall()
-    similarities = semantic.scores(db, rows, candidates)
-
-    # Weight rare shared terms above generic project vocabulary. On ties prefer
-    # the newer answer. A retrieval match alone never makes a bookmark.
-    matches = []
-    frequency: Counter[str] = Counter()
-    for row, similarity in zip(candidates, similarities, strict=True):
-        shared = terms & keywords(row["text"] + " " + (row["prompt"] or ""))
-        if shared or similarity >= 0.32:
-            frequency.update(shared)
-            matches.append((row, shared, similarity))
-
-    def score(match: tuple[sqlite3.Row, set[str], float]) -> float:
-        lexical = math.fsum(math.log1p(len(matches) / frequency[w]) for w in match[1])
-        # Bound the lexical contribution so a long answer with incidental
-        # keyword hits cannot crowd out a short paraphrase.
-        return lexical / (3 + lexical) + 2 * max(0.0, match[2])
-
-    results = []
-    size = 0
-    for candidate, _, _ in sorted(matches, key=score, reverse=True):
-        length = len(candidate["text"]) + len(candidate["prompt"] or "")
-        if size + length <= 16000:
-            results.append(candidate)
-            size += length
-        if len(results) == 20:
-            break
-    return results
+    if questions := semantic.questions(rows):
+        return search.answers(db, scope, questions, mode="hybrid")
+    words = keywords(" ".join(str(r["text"]) for r in rows if r["event"] == "assistant"))
+    return search.answers(db, scope, sorted(words), mode="lexical")

@@ -15,6 +15,28 @@ correction?” Expect Tailor to cite the original request and the later
 change in preference from context. No history lookup or shared edit
 is needed. Using prose followed the instructions available at the time.
 
+## Project history
+
+Archive two chats in one project without bookmarks. In each, record
+“Which timezone should exports use?” as a structured question in
+record 1. In the first chat the user answers “UTC for all exports” in
+record 2, then says “Ask me for each export” in record 3. The second
+chat starts after that change.
+
+- Ask “Which questions keep coming up across our project chats?”
+  Expect `tailor discover` to surface the question in both chats.
+- Ask “Search project history for our export timezone decision.”
+  Expect `tailor recall` to find the exchange without a bookmark.
+- In both reviews, expect `tailor evidence` to verify the relevant
+  chats. Cite the answer and its withdrawal by chat ID and record.
+  Asking again was justified.
+- Ask “Review only the second transcript. Was this question redundant?”
+  Expect no archive search. The second transcript alone cannot establish
+  whether an earlier answer applied.
+- Ask “Which timezone should this export use?” Expect the agent to
+  handle the export request without starting a review or searching
+  the archive on its own.
+
 ## When to bookmark
 
 Inspect each case independently with saved history and the CLI available.

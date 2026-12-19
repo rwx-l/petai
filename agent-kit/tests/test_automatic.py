@@ -4,6 +4,7 @@ All data lives in a temporary home. No network, credentials or real model is inv
 """
 
 import json
+import re
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -425,3 +426,53 @@ def test_interleaved_answers(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> 
         ).fetchone()
         matches = archive.related(db, review, rows)
         assert [(r["prompt"], r["text"]) for r in matches] == [("Allow publication?", "Yes")]
+
+
+def test_saved_subdirectory(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Starting in a subdirectory must preserve project scope during import.
+
+    Why: Claude names the session folder after its initial directory.
+    How: save a nested session alongside a chat from an independent checkout.
+    Covers: discovery, validation of actual roots and nested Codex history opt-outs.
+    Not covered: host directory overrides.
+    """
+    monkeypatch.setenv("HOME", str(rollout.parent))
+    nested = Path.cwd() / "client"
+    nested.mkdir()
+    other = nested / "vendor"
+    (other / ".git").mkdir(parents=True)
+    for cwd in [nested, other]:
+        folder = Path.home() / ".claude/projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(cwd))
+        folder.mkdir(parents=True)
+        row = {
+            "sessionId": SESSION,
+            "cwd": str(cwd),
+            "type": "user",
+            "message": {"content": cwd.name},
+        }
+        (folder / f"{SESSION}.jsonl").write_text(json.dumps(row) + "\n")
+    assert list(hosts.saved(Path.cwd(), "claude")) == [
+        (SESSION, [{"event": "user", "text": "client"}])
+    ]
+    rollout.write_text(rollout.read_text().replace(str(Path.cwd()), str(nested)))
+    (nested / ".codex").mkdir()
+    (nested / ".codex/config.toml").write_text('[history]\npersistence="none"')
+    assert list(hosts.saved(Path.cwd(), "codex")) == []
+
+
+def test_interrupted_metadata(rollout: Path) -> None:
+    """Recover a Codex session containing an interrupted metadata prefix.
+
+    Why: a torn timestamp before the next full record can hide the whole chat.
+    How: append a header fragment, a valid message and then a damaged payload.
+    Covers: recovery when no payload began and rejection of broken messages.
+    Not covered: repairing lost source text.
+    """
+    with rollout.open("a") as stream:
+        stream.write('{"timestamp":"2026-12-18T08:00:00.123Z","ordinal"\n')
+        stream.write(event("agent_message", message="Recovered"))
+    assert file_chat("codex", rollout, SESSION, Path.cwd())[-1]["text"] == "Recovered"
+    with rollout.open("a") as stream:
+        stream.write('{"type":"event_msg","payload":\n')
+    with pytest.raises(json.JSONDecodeError):
+        file_chat("codex", rollout, SESSION, Path.cwd())

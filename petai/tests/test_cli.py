@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tailor import archive, automatic, bookmarks
 
 from petai.cli import main
 from petai.history import directory, history, new_transcript
@@ -401,3 +402,35 @@ def test_tool_metadata(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SCENARIO")
     assert run_cli("next\n", monkeypatch, "chat", "--resume", identifier) == 0
     assert "test-skill" not in Path("prompts").read_text()
+
+
+@pytest.mark.parametrize("save", [False, True])
+def test_preflight(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, save: bool) -> None:
+    """Only saved sessions can receive earlier project evidence.
+
+    Why: automatic context reaches the model and must respect the save switch.
+    How: seed a project answer and inspect prompts sent through the SDK to the double.
+    Covers: delivery, exclusion and keeping excerpts out of saved operator input.
+    Not covered: a live subscription or background review.
+    """
+    monkeypatch.setattr(automatic, "launch", lambda _: None)
+    automatic.configure(True)
+    with bookmarks.storage() as db:
+        archive.append(
+            db,
+            str(Path.cwd()),
+            "claude",
+            "earlier",
+            [{"event": "user", "text": "Compression uses cobaltmarker"}],
+            history=True,
+        )
+    options = [] if save else ["--no-save"]
+    assert run_cli("Compression?\n", monkeypatch, "chat", *options) == 0
+    prompt = Path("prompts").read_text()
+    assert ("cobaltmarker" in prompt) is save
+    assert prompt.endswith("Compression?\n")
+    if save:
+        (identifier,) = history(None)
+        assert "cobaltmarker" not in "".join(history(identifier))
+    else:
+        assert list(history(None)) == []

@@ -32,19 +32,11 @@ disabled. It receives the conversation as data. It cannot edit guidance.
    available. For a shortened history, require the same project, host
    and session and a unique exact overlap with the archived suffix
    containing both sides of an exchange. Refuse unverified joins.
-2. Search earlier user messages and their preceding questions in the same
-   project. Use the original question when responses to multiple
-   prompts arrive together or late. Combine rare word matches with
-   cosine similarity from [local MiniLM](../../../integrations/encoder/README.md).
-   The first search computes missing vectors for this project. The
-   model reads up to 256 tokens, with up to 600 characters each from
-   the end of the prompt and start of the answer. A score of 0.32
-   admits a candidate even without shared words. This is a retrieval
-   heuristic. The English model and limits can miss relevant answers.
-   Return up to 20 exchanges within 16,000 characters. Ties favour
-   recent arrivals. Restore the selected exchanges to their original
-   order within each chat so an earlier answer can be superseded.
-   Import order need not reflect conversation dates.
+2. [Search the project index](index.md) for earlier answers and relevant
+   historical work. Keep up to 20 user exchanges within 16,000 characters
+   and up to four short agent passages. Preserve the original order of
+   answers within a chat and include a following user turn when possible.
+   Import order cannot establish chronology across chats.
 3. Ask the model to compare meaning, scope and superseding instructions.
    Favour recall for small choices. Require a distinct literal quote in a
    new record and an earlier user answer for a repeated question.
@@ -159,7 +151,7 @@ still-applicable answer received a repeat bookmark.
 
 ### Finding an answer and recognising a repeat
 
-Lexical search found 1 of 12 intended answers. The optional encoder
+In the original T008 implementation, lexical search found 1 of 12 intended answers. The optional encoder
 ranked all 12 first. A separate end-to-end test used the same questions
 with a fresh local database, synthetic earlier Claude exchanges and new
 OpenCode questions. It included an unrelated project and three controls

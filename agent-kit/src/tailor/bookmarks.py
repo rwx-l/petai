@@ -79,6 +79,7 @@ def storage() -> Generator[sqlite3.Connection]:
     with closing(sqlite3.connect(path, timeout=0.2)) as db, db:
         db.row_factory = sqlite3.Row
         initialise(db)
+        db.execute("CREATE INDEX IF NOT EXISTS by_record ON bookmarks(path,end)")
         initialise_archive(db)
         db.execute("""CREATE TABLE IF NOT EXISTS feedback (
             id TEXT PRIMARY KEY REFERENCES bookmarks(id),

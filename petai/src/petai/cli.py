@@ -14,6 +14,7 @@ from contextlib import contextmanager, nullcontext
 from claude_agent_sdk import ClaudeSDKError
 from tailor import ReviewError
 from tailor.cli import add_review_arguments
+from tailor.memory import preflight
 from tailor.project import Skill
 from tailor.review import REQUEST
 
@@ -85,6 +86,7 @@ async def saved_reply(
     info = ReplyInfo(None, {})
     try:
         context = log.context if turn == log.last_turn + 1 else ""
+        context = await asyncio.to_thread(preflight, prompt, "petai") + context
         info = await session.reply(
             prompt, stream, stop, context=context, skill=skill, trace=TurnTrace(log, turn)
         )
