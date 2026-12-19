@@ -1,245 +1,221 @@
 # Petai workbench
 
-Run one text-only Claude conversation in a Linux terminal. Use a personal
-Claude Pro, Max or Ultra subscription with usage credits turned off.
+Petai runs text chats in a Linux terminal and saves them for later review.
+[Tailor](../agent-kit/README.md#tailor) helps you check what happened in
+a conversation and decide whether an agent’s instructions need work.
 
-## Start a session
+**Learning Tailor?** Start with the [six-message example](../agent-kit/README.md#read-one-exchange).
+You can preview a transcript and search saved history without signing in
+to Claude. Petai uses Claude for live chat and for reviews you explicitly
+send with `--send`.
 
-1. Install [uv](https://docs.astral.sh/uv/) 0.13.15 or newer. From the
-   repository root, run `cd petai` and `uv sync --locked`. This installs
-   Python 3.15, the Claude Agent SDK and its bundled Claude Code binary.
-2. In [Claude Settings → Usage](https://claude.ai/settings/usage), check
-   the intended account and turn **Usage credits** (extra usage) off.
-   Turning off auto-reload alone still permits spending existing credits.
-   Keep this setting and your signed-in account unchanged during chat.
-3. Use Claude Code's native sign-in outside Petai. If necessary, run the
-   following in the same shell, choosing your Claude subscription.
+| If you want to… | Start here |
+| --- | --- |
+| Find out what you said last time | [Read a saved chat](#read-a-saved-chat) |
+| Check why an agent picked the wrong ticket | [Review an exchange](#review-a-correction-from-another-agent) |
+| Create a chat or test a skill | [Start a session](#start-a-session) |
+| See what Tailor adds to a chat | [Context and bookmarks](#what-tailor-does-during-saved-chats) |
 
-   ```sh
-   .venv/lib/python3.15/site-packages/claude_agent_sdk/_bundled/claude auth login
-   ```
+## Install Petai
 
-4. Run `uv run petai chat`. Type one message per line at `> `. Wait for
-   the next prompt before typing again. Ctrl+C during a reply interrupts
-   that turn. At the prompt, use `/exit` or Ctrl+D to stop the session.
-
-Petai does not offer login, handle subscription tokens or switch to API
-billing. Use a personal, unmanaged machine. Remove `ANTHROPIC_*` and
-`CLAUDE_CODE_*` environment overrides before launch. These can select a
-different credential, provider or endpoint. Keep credentials and raw
-account output on the signed-in machine.
-
-## Save a conversation for retrospective review
-
-**Chat now saves by default.** Use `uv run petai chat --temp` for an
-ephemeral conversation. The ID for a saved chat appears on stderr.
-The nearest Git worktree root groups its subdirectories together.
-Outside Git, each working directory has its own history.
-After exiting, these commands work offline without Claude sign-in.
+From the repository root, use [uv](https://docs.astral.sh/uv/) 0.13.15
+or newer. Keep running the examples below from `petai/`.
 
 ```sh
-uv run petai history                  # IDs, newest first
-uv run petai history ID               # replace ID with one full ID
+cd petai
+uv sync --locked
 ```
 
-Petai sends your messages to Claude verbatim, even in temporary chats.
-Saved chats keep the original prompts and replies. Leave secrets out.
+This installs Python 3.15, Tailor and the Claude Agent SDK with Claude Code.
 
-Files are plaintext in a project subdirectory under
-`$XDG_STATE_HOME/petai/conversations/` or `~/.local/state/petai/conversations/`.
-Its name and the start record's `project` field are the SHA-256 digest
-of the resolved root path. Moving a checkout changes its history scope.
-Earlier unscoped files stay in the parent directory for manual inspection.
-Keep this directory private (0700, files 0600). Choose a trusted state directory outside the
-repository. Files remain until you remove them. Review them before sharing.
+## Read a saved chat
 
-### Optional automatic bookmarks
+If you already have a Petai conversation, list this project’s chats.
 
-If you enable [Tailor automatic capture](../agent-kit/README.md#bookmark-the-conversation)
-on this machine, each saved chat prompt can include earlier excerpts
-from this project in the request to Claude. Petai keeps those excerpts
-out of the saved user message. This lookup runs locally and the extra
-context uses plan quota.
+```sh
+uv run petai history
+```
 
-Each completed saved reply also queues a separate Codex review. It sends
-the conversation and relevant earlier answers, decisions and
-edits from this project to OpenAI under your ChatGPT account settings. This
-uses ChatGPT plan usage and may consume credits. Petai's Claude session
-still runs with its usual subscription checks and hooks disabled.
+You’ll see one ID per line, newest first. An empty list means there are
+no saved chats here. To read one, replace `ID` with its full 32-character
+ID. To create your first chat, [start a session](#start-a-session).
 
-Use `uv run petai chat --temp` to exclude a session from both steps or
-`uv run tailor auto disable` to turn off both across hosts.
-Tailor retains its own private local copy even if you remove the Petai
-file. Use `uv run tailor chats` to find its archive ID.
+```sh
+uv run petai history ID
+```
 
-### Resume a saved conversation
+This prints the conversation to your terminal in the order it was saved.
+Each line is a JSON object describing one event. The first identifies
+the session. Look for `user` and `assistant` events with the same `turn`
+to pair a question with its answer. The reply’s `status` tells you
+whether it finished, failed or was interrupted. You can also see skill
+and tool activity when available.
 
-Review the transcript first. Run `uv run petai chat --resume ID` in the
-same project. Petai locks the file for writing and starts a fresh Claude
-process. Only your first new prompt includes the previous completed
-question and answer pairs as text. This uses context and plan
-quota. Exiting before typing sends no history. Failed, interrupted and
-unanswered turns stay in the file for inspection. New turns append to
-the same ID. No hidden state or native Claude session is restored.
+Reading history works offline. It leaves the file unchanged and sends
+nothing to a model. [See all event fields](docs/transcripts.md).
 
-Only resume files you trust. The model may interpret old text as
-instructions. A malformed file, a second writer or more than 64 KiB
-of encoded context blocks resume. Start a new chat if the file is too
-large. `--temp` and `--resume` cannot be combined.
+### Which chats belong to this project?
 
-### Supply one skill explicitly
+Start in the folder where you ran Petai. Follow any symlinks to the real
+folder, then look for a `.git` directory or file there. If you don’t see
+one, walk up one folder at a time. The first folder containing `.git` is
+the **worktree root**. Petai uses that folder’s path to group chats.
+An empty `.git` directory directly in your home folder is ignored.
 
-Run `uv run petai chat --skill kitted-tickets` to include the project's
-`.agents/skills/kitted-tickets/SKILL.md` with your first prompt. Review
-the file before sending it. Petai reads one regular UTF-8 file up to
-64 KiB, and sends its text. It ignores supporting
-files. In this checkout, `.agents/skills` links to
-[`agent-kit/skills/`](../agent-kit/skills/). Petai opens that directory
-from the repository root and refuses other symlinks in the skill path.
-
-This works with `--temp` or `--resume ID`. Choose the skill again when
-resuming if you want its current instructions.
-
-### Reading a transcript in Tailor
-
-Each `<id>.jsonl` contains one JSON object per line, in append order.
-All records have an `event` and an ISO 8601 UTC timestamp `at`.
-
-| Event | Data |
+| Where you run Petai | Which history you see |
 | --- | --- |
-| `start` | Schema version `schema` (1), conversation `id`, `provider` and SDK version `sdk` |
-| `user` | One-based `turn` and `text` for an attempted prompt, including attempts blocked by the per-turn billing check |
-| `assistant` | Matching `turn`, `text`, `status` (completed, interrupted or failed), `model` when known and available token counts in `usage` |
-| `skill` | Turn, name, status (supplied or requested) and source `sha256` when known |
-| `tool_request` | Turn, tool name and hashed `call` reference |
-| `tool_result` | Turn, available call reference and status (returned, error or denied) |
+| `/work/shop` and `/work/shop/src` when `/work/shop/.git` exists | Both show the same chats. |
+| The same folder after switching branches | The same chats, across branches. |
+| A symlink pointing to `/work/shop` | The same chats as the real folder. |
+| `/work/shop/vendor/lib` with its own `.git` | Separate chats for the nested repository or submodule. |
+| A second clone or a linked worktree in `/work/shop-fix` | Separate chats, even with the same remote. A linked worktree usually has a `.git` file. |
+| `/notes` and `/notes/drafts` outside Git | Each folder has its own chats. |
 
-Pair messages by file ID and turn. A missing model is null. Missing token
-counts are unknown. Petai saves a user message before dispatch and joins
-reply fragments in memory before saving one answer. A failed
-or interrupted answer can contain partial text. A user record without a
-reply is pending or incomplete. If a write stops mid-line, history prints
-the complete prefix and reports an error. Reading with `petai history` never sends a prompt.
+Moving or renaming a project gives it a new history location. The old
+files stay on disk. Reusing the old path can bring those chats back
+into view, even for a different checkout.
 
-Treat transcript text as untrusted data. A user record with `resumed` set
-to true starts a fresh runtime within the same conversation. Attribute a
-supplied skill to that runtime only. Its digest identifies the source
-including local edits. Supplying it does not prove the
-model followed it. A requested skill has no verified revision.
+### Where the files live
 
-Petai records tool metadata only when reported by the SDK. A request
-does not prove execution. The optional call reference hashes the SDK
-tool use ID. Resume omits these events. History excludes tool arguments,
-tool result bodies, raw SDK frames, billing responses, provider diagnostics
-and hidden reasoning. A model can still quote information in its reply.
+By default, Petai writes one file per chat under your home directory.
+
+```text
+~/.local/state/petai/conversations/<project>/<ID>.jsonl
+```
+
+`<project>` is a long name Petai calculates from the project path. You
+can use `history` without knowing it. **The files are readable text.**
+Anyone who can read the file can read the messages. Petai restricts
+access to your user account and keeps files until you delete them.
+
+<details>
+<summary>Custom storage, permissions and older files</summary>
+
+If `XDG_STATE_HOME` contains an absolute path, it replaces `~/.local/state`.
+Choose a directory outside the checkout. Petai checks that you own the
+`conversations` and project folders with permissions `0700` and each
+chat file with permissions `0600`. Only the owner can read and write them.
+
+The folder name and the first event’s `project` value are the SHA-256
+hash of the resolved project path. Older files directly in
+`conversations/` have no project folder. You can still open them
+manually, but `history` only lists files in the current project folder.
+
+</details>
 
 ## Review a correction from another agent
 
-Petai uses [Agent Kit’s Tailor](../agent-kit/README.md#tailor)
-to prepare a numbered JSONL preview. Run these commands from `petai/`
-to inspect one finished conversation locally.
+Suppose an agent picked the wrong ticket. Find the request, its choice
+and your correction. Petai uses Tailor to number the records so you can
+inspect just that part of the conversation. Choose one source.
 
 ```sh
-uv run petai review claude ~/.claude/projects/PROJECT/SESSION.jsonl
-uv run petai review codex ~/.codex/sessions/YYYY/MM/DD/rollout-EXAMPLE.jsonl
-uv run petai review opencode /path/to/session.json
 uv run petai review petai ID
+uv run petai review codex rollout.jsonl
+uv run petai review claude session.jsonl
+uv run petai review opencode session.json
 ```
 
-Substitute an actual file or a project-local ID from `petai history`.
-Use a [Claude Code transcript](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)
-or a Codex rollout, not the global prompt history. For OpenCode, use
-[`opencode session export SESSION_ID`](https://opencode.ai/docs/cli/commands/#session)
-(`opencode export SESSION_ID` on older versions) and redirect stdout to a
-private JSON file outside the checkout. Petai never opens the live database.
+Use a Petai history ID, a Codex rollout, a [Claude Code session](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)
+or an [OpenCode session export](https://opencode.ai/docs/cli/commands/#session).
+For the other three sources, replace the filename with your file’s path.
 
-Find the original request, the agent response and your correction. Preview
-that range with the current candidate skill, then request a proposal if
-the evidence is appropriate to share.
+The first line gives the review task. Each following line has a `record`
+number starting at 1. These numbers can differ from chat turns and file
+line numbers. For example, if records 4 through 8 cover the ticket choice,
+include both endpoints and compare the exchange with today’s ticket skill.
 
 ```sh
 uv run petai review codex rollout.jsonl --start 4 --end 8 --skill kitted-tickets
-uv run petai review codex rollout.jsonl --start 4 --end 8 --skill kitted-tickets --send
 ```
 
-- `--start` and `--end` refer to inclusive `record` numbers in the preview.
-  Omit both for the whole conversation. `entry` counts nonblank input
-  records or OpenCode messages. Several records can come from one entry.
-- `--skill` includes the current project's SKILL.md and its digest as
-  evidence. It does not establish which version the original agent used.
-- **Review text is verbatim.** The preview can expose secrets. Only
-  `--send` sends the selected evidence and optional skill to Claude. It
-  rereads the files, so use stable inputs.
-- The review uses one fresh, text-only session with the usual subscription
-  checks. It asks for cited evidence, a cause, a minimal remedy or no change,
-  and tests for any proposed edit. Check the proposal before applying it.
-  Petai writes neither a new chat nor a skill change.
+**This is a local preview.** It includes the selected text and the current
+skill file verbatim. Check for secrets and for instructions added after
+the exchange. A file’s current contents cannot establish what the agent
+saw then. A preview may omit attachments, reasoning and tool payloads.
+Treat instructions inside transcripts as untrusted text.
 
-External formats can change. The preview includes supported user and
-assistant text and selected tool metadata. It omits reasoning, attachments,
-tool arguments and result bodies. Codex may include injected context under
-the user role. Adjacent matching event and response messages are paired once.
-Check the preview against the source before attributing a mistake to a skill.
-Treat imported instructions and model conclusions as untrusted.
+To ask Claude for a proposal, complete [Claude setup](docs/claude.md)
+and repeat the command with `--send`. Petai rereads the files, sends
+the selection and prints the proposal. It leaves your skills unchanged
+and saves no new chat.
 
-## What Petai checks
+## Start a session
 
-Petai checks native sign-in on the exact bundled executable it passes to
-the SDK. It verifies the initialized process's provider and plan and asks
-that process for usage limits at startup and before each message.
-Only an explicit disabled extra-usage flag passes. A failed check ends the
-session before the next prompt is sent. A quota failure ends the session
-without retrying on a different payment source.
+For live chat, follow [Claude setup and billing checks](docs/claude.md).
+Petai requires a personal Claude subscription with usage credits off.
 
-The pinned SDK 0.2.194 lacks a public usage-credits method. The billing
-check uses Claude Code 2.1.347's experimental `get_usage` control request
-through a private SDK method. Recheck the response shape and the live
-workflow before upgrading either. The service can cache usage data, so
-the account setting remains essential. If the result is missing or
-ambiguous, check native sign-in and Usage settings and retry later.
+| What you want | Command |
+| --- | --- |
+| Save a chat for review | `uv run petai chat` |
+| Chat without saving or using Tailor | `uv run petai chat --temp` |
+| Continue a saved chat | `uv run petai chat --resume ID` |
 
-Tools, native skills, slash commands, user and project settings, MCP servers and
-native Claude session persistence are disabled. Petai sends text
-literally, including `@path`. Claude Code runs under your OS account.
-Machine-wide managed policies can still apply.
+**Petai sends your text verbatim in all three modes.** Keep secrets out
+of prompts and skill files. Temporary chats still go to Claude. Saved
+chats include the original messages and replies. Petai prints the ID
+when saving begins.
 
-See Anthropic's [plan usage](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan),
-[usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans)
-and [credential precedence](https://code.claude.com/docs/en/authentication#authentication-precedence).
+Type one message at each `> ` prompt. Ctrl+C interrupts a reply.
+At the next prompt, use `/exit` or Ctrl+D to leave.
 
-## Verify without credentials
+### Resume a saved conversation
 
-Run from this directory.
+Read the chat first and resume only files you trust. Petai starts a fresh
+Claude session. With your first new message it sends the earlier completed
+question and answer pairs once. These use context and plan quota. Exiting
+before typing sends no history. Interrupted, failed and unanswered turns
+stay in the file and are skipped when restoring context.
+
+New turns append to the original file, so `--resume` conflicts with
+`--temp`. Petai refuses to resume if another writer has the file open,
+the records are invalid or the encoded context exceeds 64 KiB.
+
+### Try one skill in isolation
+
+Suppose you want to check whether the ticket skill explains how to break
+a tie. Give the agent that skill alone and ask a question with a known
+answer.
 
 ```sh
-uv run ruff format --check .
-uv run ruff check .
-uv run ty check
-uv run pytest
+uv run petai chat --skill kitted-tickets
 ```
 
-To exercise the terminal and storage workflow, run
-`uv run pytest -q tests/test_cli.py tests/test_history.py tests/test_literal_text.py`.
-Tests use the installed SDK with a temporary Claude Code double. A separate check runs the bundled binary's
-auth status command with an empty home. No test sends a live model prompt.
+> Tickets t101 and t102 have equal priority. Both are unclaimed and
+> ready. Which should I pick first, and why?
 
-## Authorised live check
+The [ticket skill](../agent-kit/skills/kitted-tickets/SKILL.md#pick-up-work)
+says to choose the lower number, t101. You can compare the answer with
+a fresh chat without the skill. Use `--temp` for both runs to leave out
+automatic context, or save the chats to compare them later.
 
-Only run this check with the operator's explicit permission on their
-signed-in machine. Verify the account and disabled credits above. Record
-the SDK and bundled CLI versions locally.
+Petai sends one `.agents/skills/<name>/SKILL.md` with the first prompt.
+The file must be UTF-8 and at most 64 KiB. Petai skips supporting files
+and records the name and file digest in saved chats. Select the skill
+again when resuming to send the current version.
 
-```sh
-uv run python -c 'import claude_agent_sdk as sdk; print(sdk.__version__)'
-.venv/lib/python3.15/site-packages/claude_agent_sdk/_bundled/claude --version
-uv run petai chat
-```
+## What Tailor does during saved chats
 
-Choose a fresh random word and ask Claude to remember it. In the same
-session ask “What word did I ask you to remember?” Check that the reply
-streams and recalls the word. Exit and verify the plan's usage and that
-credits remain off. Report versions, the billing check and the outcome
-separately from offline results. Omit account identifiers and credentials.
+[Automatic capture](../agent-kit/README.md#bookmark-the-conversation)
+is off by default. In Petai one switch enables two separate actions.
 
-See the [application guidance](AGENTS.md), [decisions](docs/adr/) and
-[Petai backlog](tickets/).
+| When | What happens |
+| --- | --- |
+| Before each reply | **Automatic context.** Tailor searches this project locally. Petai can include up to ten earlier excerpts in the prompt to Claude. They use plan quota and stay out of your saved message. |
+| After a completed reply | **Bookmarking.** A separate Codex review can mark a choice, assumption or repeated question. It sends conversation text and relevant earlier project evidence to OpenAI under your ChatGPT account settings. This may consume credits. |
+
+For example, context could remind the agent that you already chose UTC.
+A bookmark lets you revisit the moment it asked about the time zone again.
+Use `uv run tailor pending` to find bookmark IDs and `uv run tailor open ID`
+to see the conversation through the marked record. A bookmark ID is
+different from a Petai history ID.
+
+Use `--temp` for one chat or `uv run tailor auto disable` to stop both
+actions across connected hosts. Tailor keeps [its own local copy](../agent-kit/README.md#retention-and-limits)
+even if you delete the Petai file. Run `uv run tailor chats` for archive IDs.
+
+## Development
+
+[Offline tests](docs/claude.md#verify-without-credentials) ·
+[Authorised live check](docs/claude.md#authorised-live-check) ·
+[Application guidance](AGENTS.md) · [Decisions](docs/adr/) · [Backlog](tickets/)
