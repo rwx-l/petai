@@ -63,7 +63,7 @@ sequenceDiagram
     T->>T: 5 · Archive and queue
     T->>W: 6 · Start worker
     W->>W: 7 · Index and read
-    W->>R: 8 · Filtered evidence
+    W->>R: 8 · Selected evidence
     R-->>W: Quotes and labels
     W->>W: 9 · Verify and bookmark
 ```
@@ -71,7 +71,7 @@ sequenceDiagram
 | Steps | Who sees the data? |
 | --- | --- |
 | 1–3 · Preflight | Tailor searches earlier chats in this project. The host may pass up to ten short excerpts to its model. |
-| 4–7 · Capture | Tailor saves filtered records locally. A background worker handles slower work so the user can continue. |
+| 4–7 · Capture | Tailor saves visible messages, questions and edits locally. A background worker handles slower work so the user can continue. |
 | 8–9 · Recognition | Codex can send evidence to OpenAI. The worker checks each quote against its record. A matching quote can still have the wrong label. |
 
 | Host | Before reply | After reply |

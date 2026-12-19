@@ -14,7 +14,6 @@ from tailor import archive, automatic
 from tailor.bookmarks import storage
 from tailor.conversations import file_chat, opencode_messages, visible
 from tailor.project import project_root
-from tailor.redaction import redact
 from tailor.review import Row, obj
 from tailor.rollout import check_history
 
@@ -87,7 +86,7 @@ def read_stop(source: str, project: Path, session: str, event: Row) -> list[Row]
     for delay in (0, 0.05, 0.15, 0.3):
         time.sleep(delay)
         rows = file_chat(source, path, session, project)
-        if rows and (not final or rows[-1]["text"] == redact(str(final))):
+        if rows and (not final or rows[-1]["text"] == final):
             break
     else:
         return []

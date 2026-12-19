@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tailor.bookmarks import OCCASIONS
-from tailor.redaction import redact
 from tailor.review import Row, obj
 
 KINDS = (*OCCASIONS, "friction", "discovery")
@@ -60,7 +59,7 @@ inside another identifier, include adjacent punctuation to make the quote unique
 If the same question was asked twice, emit two results with separate occurrences.
 Do not include surrounding choices in a quote or use line numbers as quote text.
 For repeated-question cite the earlier user answer record and exact answer_quote.
-Otherwise answer is 0 and answer_quote is empty. Never quote redacted data.
+Otherwise answer is 0 and answer_quote is empty.
 Give each occasion a brief, non-sensitive label describing the choice or question.
 Use at most 80 characters. Omit names, paths, direct quotations and private values.
 Do not diagnose, prescribe remedies or produce commentary. Return an empty list if none.
@@ -104,7 +103,7 @@ class Occasion:
 
 
 def position(text: str, quote: str, occurrence: object) -> int | None:
-    if not quote.strip() or "[redacted]" in quote:
+    if not quote.strip():
         return None
     if occurrence is None:
         return text.index(quote) if text.count(quote) == 1 else None
@@ -147,17 +146,12 @@ def anchor(rows: list[Row], first: int, item: Row) -> Occasion | None:
         if row["event"] not in ("question", "assistant") or not 0 < answer < record:
             return None
         user = rows[answer - 1]
-        if (
-            user["event"] != "user"
-            or not prior.strip()
-            or "[redacted]" in prior
-            or prior not in str(user["text"])
-        ):
+        if user["event"] != "user" or not prior.strip() or prior not in str(user["text"]):
             return None
     elif answer or prior or (row["event"] == "user" and kind != "friction"):
         return None
     label = item.get("label")
-    description = redact(label) if isinstance(label, str) and label.isprintable() else ""
+    description = label if isinstance(label, str) and label.isprintable() else ""
     return Occasion(kind, record, start, start + len(quote), answer, description[:80])
 
 

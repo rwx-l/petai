@@ -11,7 +11,6 @@ from time import monotonic
 
 from tailor import ReviewError, archive, automatic, bookmarks, search, semantic
 from tailor.project import project_root
-from tailor.redaction import redact
 from tailor.review import Row
 from tailor.rollout import check_history
 
@@ -255,7 +254,7 @@ def preflight(prompt: str, host: str) -> str:
                 check_history(directory / ".codex/config.toml")
                 if directory == project:
                     break
-        query = redact(prompt).strip()[:1024]
+        query = prompt.strip()[:1024]
         if not query:
             return ""
         with bookmarks.storage() as db:

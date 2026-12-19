@@ -65,11 +65,11 @@ def test_automatic_capture(source: str, reviewer: Path, rollout: Path) -> None:
 
     Why: silent hooks can appear to succeed while losing a turn.
     How: deliver a synthetic turn twice and inspect the worker's input and stored evidence.
-    Covers: isolated recognition, prompt filtering, idempotence, durable context and deletion.
+    Covers: isolated recognition, verbatim prompts, idempotence, durable context and deletion.
     Not covered: installation or live host dispatch.
     """
     reply = "Assumed sorted input. Chose a single pass."
-    prompt = "Use UTC. [[private:Hidden]]"
+    prompt = "Use UTC. [[private:literal]]"
     data = [
         {"event": "user", "text": prompt},
         {"event": "assistant", "text": reply, "status": "completed"},
@@ -145,12 +145,13 @@ def test_automatic_capture(source: str, reviewer: Path, rollout: Path) -> None:
     wait_for_review()
     rollout.unlink()
     assert len(reviewer.read_text().splitlines()) == 1
+    assert prompt in reviewer.read_text()
     assert "Hidden" not in reviewer.read_text()
     first, second = map(json.loads, bookmarks.pending().splitlines())
     assert (first["kind"], second["kind"]) == ("assumption", "decision")
     assert first["source"] == source
     preview = "".join(bookmarks.open_bookmark(first["id"], None))
-    assert "Use UTC." in preview
+    assert prompt in preview
     assert "Hidden" not in preview
     assert json.loads(preview.splitlines()[-1])["focus"] == [0, 7]
 
@@ -254,15 +255,15 @@ def test_partial_and_foreign_turns(reviewer: Path, rollout: Path) -> None:
     assert not reviewer.exists()
 
 
-def test_filter_before_archive(rollout: Path) -> None:
-    """Both the saved copy and the reviewer see only the permitted content.
+def test_visible_edits(rollout: Path) -> None:
+    """Visible edits retain their text alongside the answers to public questions.
 
     Why: tool results, internal reasoning and configuration files may include secrets.
     How: append synthetic Codex changes and unrelated records to a real file.
-    Covers: the allowlist, redaction, actual edits and asynchronous answers.
-    Not covered: secrets without a recognisable marker.
+    Covers: literal edit text, excluded records and asynchronous answers.
+    Not covered: edits made through the shell.
     """
-    changes = {"src/lib.py": {"unified_diff": "+password=Hidden"}, ".env": {"content": "Hidden"}}
+    changes = {"src/lib.py": {"unified_diff": "+password=example"}, ".env": {"content": "Hidden"}}
     call = {
         "type": "function_call",
         "name": "request_user_input_async",
@@ -304,7 +305,7 @@ def test_filter_before_archive(rollout: Path) -> None:
     rows = file_chat("codex", rollout, SESSION, Path.cwd())
     assert rows[-1].pop("in_reply_to") == 4
     assert rows[-2:] == [
-        {"event": "edit", "text": "+password=[redacted]"},
+        {"event": "edit", "text": "+password=example"},
         {"event": "user", "text": "UTC"},
     ]
     assert "Hidden" not in json.dumps(rows)

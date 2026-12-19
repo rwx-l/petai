@@ -1,6 +1,6 @@
 # How Tailor builds and uses the index
 
-A **chat** is a filtered conversation in Tailor's private archive. A
+A **chat** is a conversation in Tailor's private archive. A
 **record** is one visible message, question or structured edit. A
 **passage** is an overlapping slice of a record used for search. A
 **bookmark** identifies a particular observation and its evidence.
@@ -23,7 +23,7 @@ Later they write “I withdraw that default. Ask each time.”
    find the records as soon as the write commits.
 2. A worker or `tailor index` computes missing local embeddings. The
    first answer passage includes its question in the search input.
-   The archive keeps all three original filtered texts separate.
+   The archive keeps all three original texts separate.
 3. A new prompt asks about the next export. Preflight can quote the
    question with its answer, or the answer with the withdrawal. It
    may miss the third record if it retrieves only the question.
@@ -41,7 +41,7 @@ flowchart TD
     P[Prompt submitted] --> F[Preflight lookup]
     F -->|Excerpts if enabled| H[Host model request]
     H --> S[Completed saved reply]
-    S --> A[Validate and append filtered records]
+    S --> A[Validate and append visible records]
     I[import-history] --> A
     A --> W[Commit records, links, passages and FTS5]
     W -->|New reviewable turn only| Q[Queue and launch worker]
@@ -84,7 +84,7 @@ owner-only local permissions.
 | `tailor process JOB` | Internal worker entry point. Fills local vectors, claims review work and checks other due jobs. | Yes, for eligible reviews |
 | `tailor retry` | Previews failed and due work across projects while enabled. Add `--apply` to resubmit. | Only on application |
 | `tailor recall QUERY` | Searches this project and returns contextual matches and any suggested ticket connections. Optional `--distinct-chats` can search beyond the usual shortlist | No |
-| `tailor evidence CHAT` | Verifies and returns the filtered archived conversation in this project. Optional `--end N` selects an inclusive prefix. | No |
+| `tailor evidence CHAT` | Verifies and returns the archived conversation in this project. Optional `--end N` selects an inclusive prefix. | No |
 | `tailor discover` | Groups recurring structured questions and terms in bookmark labels within the project. Default ten leads. | No |
 | `tailor chats` | Lists archive IDs, project paths, sources and session IDs across projects. `--project` restricts output to local chat IDs, counts and latest known times | No |
 | `tailor forget CHAT` | Looks up a global archive ID. Add `--apply` to remove its archive copy and dependent data. | No |
@@ -118,7 +118,7 @@ before every individual reasoning step, tool call or internal decision.
 The CLI expects a JSON object with `hook_event_name` equal to
 `UserPromptSubmit`, the actual `cwd` and a text `prompt`. It rejects
 mismatched working directories and events carrying an agent ID.
-[Preflight](../../../src/tailor/memory.py) redacts and trims the query,
+[Preflight](../../../src/tailor/memory.py) trims the query,
 uses up to 1,024 characters and checks automatic enablement. It reads
 existing evidence only. It never waits for the vector backlog to drain.
 
@@ -164,7 +164,7 @@ does not scan OpenCode's database.
 
 [Extraction](../../../src/tailor/conversations.py) keeps visible user
 and assistant messages, supported structured questions and edits.
-It filters common credentials and private markers. A structured edit
+It preserves their text, including any credentials. A structured edit
 can describe a proposed change. Check the host record before claiming
 that the edit succeeded. Raw shell output, hidden reasoning, unsupported
 tool formats and content removed before capture can be absent.
@@ -172,7 +172,7 @@ tool formats and content removed before capture can be absent.
 [Archive append](../../../src/tailor/archive.py) serialises writers with
 `BEGIN IMMEDIATE`. A chat is identified by project, host and session.
 It checks a running SHA-256 digest of each prefix's event types and
-filtered texts. Redelivery can add missing source times or answer links
+texts. Redelivery can add missing source times or answer links
 without creating another review. Source timestamps and answer links
 are separate metadata outside that digest.
 

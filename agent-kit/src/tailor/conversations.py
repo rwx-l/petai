@@ -6,7 +6,6 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from tailor.project import project_root
-from tailor.redaction import redact
 from tailor.review import Row, codex, obj, parts
 from tailor.rollout import check_history, read_bytes
 
@@ -147,7 +146,7 @@ def visible(records: Iterable[Row]) -> list[Row]:
         ):
             continue
         if text.strip():
-            entry: Row = {"event": event, "text": redact(text)}
+            entry: Row = {"event": event, "text": text}
             if isinstance(record.get("at"), str):
                 entry["at"] = record["at"]
             if event == "question":

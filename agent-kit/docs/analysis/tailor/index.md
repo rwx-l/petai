@@ -141,7 +141,7 @@ starts and end-to-end interruption rates unmeasured.
 - The [MiniLM encoder](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
   runs locally. Its English vocabulary and 256-token input limit can
   lose details. Passages span 640 characters with 80 characters of
-  overlap. The archive retains full filtered records separately.
+  overlap. The archive retains complete records separately.
 - In an isolated [sqlite-vec](https://alexgarcia.xyz/sqlite-vec/features/knn.html)
   microbenchmark with a million random vectors and 30 queries, retrieving
   100 candidates took 61.86 ms p95 with binary vectors and 289.12 ms

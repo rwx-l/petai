@@ -6,10 +6,10 @@
 
 | Term | What it means in Tailor |
 | --- | --- |
-| Project | The nearest Git checkout, or the working directory if there is no checkout. Another worktree can have separate history. |
+| Project | The nearest Git checkout, or the working directory if there is no checkout. Each worktree has its own history. |
 | Session | The host application's conversation. The host assigns its own session ID. |
 | Chat | Tailor's archived copy of a session. Use its chat ID to look up evidence. |
-| Record | One filtered message, structured question or edit. Numbering starts at 1 in each chat. |
+| Record | One visible message, structured question or edit. Numbering starts at 1 in each chat. |
 | Prefix | Everything from record 1 through a specified record, inclusive. |
 | Gap | Tailor could not reliably match a resumed conversation to its archived prefix. |
 | Bookmark | A pointer to a moment worth checking. Several choices in one reply can each get a bookmark. |

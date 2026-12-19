@@ -1,4 +1,4 @@
-"""Rebuildable projections of the filtered archive. Only records own the evidence."""
+"""Rebuildable projections of the chat archive. Only records own the evidence."""
 
 import sqlite3
 from datetime import UTC, datetime

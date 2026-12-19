@@ -62,7 +62,8 @@ accepts a private history ID and can
 
 Automatic capture is off by default. Enable it only with permission to
 retain chats locally and send visible messages, questions, answers and
-structured edits to OpenAI. A background Codex review runs after each
+structured edits to OpenAI. These can contain secrets. Tailor sends
+the selected text verbatim. A background Codex review runs after each
 completed reply in each connected project. It uses your ChatGPT account,
 including any credits allowed by your account settings. Tailor requires
 ChatGPT sign-in and rejects API-key login. Large edits and long replies
@@ -118,8 +119,8 @@ hide similar items. Forgetting a chat also removes its ratings.
 ### Find evidence before asking or acting
 
 Run these from the project being reviewed. Commands emit JSON. The
-index covers filtered messages, questions and edits, including chats
-without bookmarks. The archive keeps the original filtered records.
+index covers visible messages, questions and edits, including chats
+without bookmarks. The archive keeps the original text.
 
 ```sh
 tailor import-history
@@ -218,8 +219,10 @@ preview with `tailor forget "$chat_id"` and append `--apply` to delete
 that copy and its bookmarks. Resuming or importing the source can add
 it again.
 
-Raw terminal output and reasoning records are excluded. Credential
-filtering is best effort. Use `[[private:...]]` for sensitive passages.
+Tailor excludes raw terminal output and reasoning records. It preserves
+visible text verbatim, including credentials and `[[private:...]]` spans.
+Existing archives stay as written. If an older copy masked part of a
+message, the original transcript may no longer match it on import.
 The reviewer can miss implicit choices, edits made through the shell,
 or answers with little shared vocabulary. Unsupported formats, missing
 history or a rewritten prefix can prevent capture. Tailor can reconnect

@@ -19,8 +19,8 @@ provider requests per reply, with account usage and privacy implications.
 [Claude Code Stop](https://code.claude.com/docs/en/hooks#stop),
 [OpenCode server plugins](https://opencode.ai/docs/build/plugins/server/)
 and Petai's saved reply give the collector a conversation identity and
-an opportunity to record progress. The collector filters records before
-storage. It validates the stored prefix and queues a review once per new
+an opportunity to record progress. The collector stores visible messages,
+questions and supported edits verbatim. It validates the stored prefix and queues a review once per new
 boundary. A detached [Codex execution](https://developers.openai.com/codex/noninteractive/)
 uses schema-constrained output with shell, hooks, plugins and search
 disabled. It receives the conversation as data. It cannot edit guidance.
