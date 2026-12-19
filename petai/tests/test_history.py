@@ -202,3 +202,55 @@ def test_tailor_after_save(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert calls[0][0]["text"] == "Use UTC. [[private:literal]]"
     assert calls[0][-1]["text"] == "Which timezone?"
     assert json.loads(list(history(log.id))[-1])["status"] == "completed"
+
+
+def test_history_paths(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A project keeps its history through aliases and branch changes but not moves.
+
+    Why: history should be predictable even when two checkouts have the same name.
+    How: save one chat, switch the branch marker, follow a link and rename the folder.
+    Covers: resolved paths, branch independence and reuse of the original path.
+    Not covered: concurrent moves during a chat.
+    """
+    # A branch change keeps the worktree in place.
+    root = isolated / "shop"
+    (root / ".git").mkdir(parents=True)
+    head = root / ".git/HEAD"
+    head.write_text("ref: refs/heads/main\n")
+    monkeypatch.chdir(root)
+    with new_transcript() as log:
+        log.user(1, "question")
+    head.write_text("ref: refs/heads/feature\n")
+    assert list(history(None)) == [log.id]
+
+    # Aliases resolve to the same folder.
+    alias = isolated / "alias"
+    alias.symlink_to(root)
+    monkeypatch.chdir(alias)
+    assert list(history(None)) == [log.id]
+
+    # Moving the checkout leaves the file behind under its original project ID.
+    moved = root.rename(isolated / "shop-fix")
+    monkeypatch.chdir(moved)
+    assert list(history(None)) == []
+    (root / ".git").mkdir(parents=True)
+    monkeypatch.chdir(root)
+    assert list(history(None)) == [log.id]
+
+
+def test_outside_git(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Outside a checkout, a child directory has its own history.
+
+    Why: unrelated folders should not inherit a parent conversation.
+    How: create a chat outside Git and inspect history in a nested folder.
+    Covers: separate lists and refusal to open the parent ID from the child.
+    Not covered: nested worktrees, exercised in test_project_scope.
+    """
+    with new_transcript() as log:
+        log.user(1, "notes")
+    child = isolated / "drafts"
+    child.mkdir()
+    monkeypatch.chdir(child)
+    assert list(history(None)) == []
+    with pytest.raises(ChatError, match="storage"):
+        list(history(log.id))
