@@ -14,10 +14,11 @@ from contextlib import contextmanager, nullcontext
 from claude_agent_sdk import ClaudeSDKError
 from tailor import ReviewError
 from tailor.cli import add_review_arguments
-from tailor.project import Skill
+from tailor.memory import preflight
+from tailor.project import Skill, read_skill
 from tailor.review import REQUEST
 
-from petai.activity import TurnTrace, load_skill
+from petai.activity import TurnTrace
 from petai.history import Transcript, history, new_transcript
 from petai.review import prepare
 from petai.session import LOST, ReplyInfo, Session, chat
@@ -85,17 +86,17 @@ async def saved_reply(
     info = ReplyInfo(None, {})
     try:
         context = log.context if turn == log.last_turn + 1 else ""
+        context = await asyncio.to_thread(preflight, prompt, "petai") + context
         info = await session.reply(
             prompt, stream, stop, context=context, skill=skill, trace=TurnTrace(log, turn)
         )
         status = "interrupted" if stop.is_set() else "completed"
     finally:
-        # A credential can straddle any two deltas. Filter only after joining them.
         log.assistant(turn, "".join(chunks), status, info.model, info.usage)
 
 
 async def interact(*, save: bool, resume: str | None, skill_name: str | None) -> None:
-    skill = load_skill(skill_name) if skill_name is not None else None
+    skill = read_skill(skill_name) if skill_name is not None else None
     async with chat() as session:
         with new_transcript(resume) if save else nullcontext() as log:
             if log is not None:
@@ -144,11 +145,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="petai")
     commands = parser.add_subparsers(dest="command", required=True)
     talk = commands.add_parser("chat", help="Chat with Claude. Use /exit to quit.")
-    talk.add_argument(
-        "--save",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Save a filtered transcript for this project (default on).",
+    mode = talk.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--save", action="store_true", default=True, help="Save the chat in this project (default)."
+    )
+    mode.add_argument(
+        "--temp",
+        dest="save",
+        action="store_false",
+        help="Skip Petai history, Tailor context and automatic bookmarks for this chat.",
     )
     talk.add_argument("--resume", metavar="ID", help="Include saved turns with the next prompt.")
     talk.add_argument(
@@ -161,11 +166,11 @@ def main() -> int:
     review.add_argument(
         "--send",
         action="store_true",
-        help="Send the selected evidence to Claude without redaction and print its proposal.",
+        help="Send the selected evidence verbatim to Claude and print its proposal.",
     )
     args = parser.parse_args()
     if args.command == "chat" and args.resume is not None and not args.save:
-        parser.error("--resume writes to the original conversation. Remove --no-save.")
+        parser.error("--resume writes to the original conversation. Remove --temp.")
     # SDK diagnostics may include raw provider payloads.
     logger = logging.getLogger("claude_agent_sdk")
     logger.addHandler(logging.NullHandler())

@@ -1,0 +1,14 @@
+{
+  "old": {
+    "Parser": [["\"last", " first\"", "12"], ["east", "west"]],
+    "Units": [43, 43],
+    "Tables": [0, 0],
+    "Cache": [true, true]
+  },
+  "revised": {
+    "Parser": [["last, first", "12"], ["east", "west"]],
+    "Units": [340, 43],
+    "Tables": [null, 0],
+    "Cache": [false, true]
+  }
+}

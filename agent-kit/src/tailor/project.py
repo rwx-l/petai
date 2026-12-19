@@ -11,10 +11,22 @@ from pathlib import Path
 from tailor import ReviewError
 
 
-def project_root() -> Path:
-    here = Path.cwd().resolve()
+def checkout(path: Path) -> bool:
+    """An empty placeholder in HOME has no Git data and cannot define a worktree."""
+    marker = path / ".git"
+    try:
+        info = marker.lstat()
+    except FileNotFoundError:
+        return False
+    if path == Path.home() and stat.S_ISDIR(info.st_mode):
+        return any(marker.iterdir())
+    return True
+
+
+def project_root(directory: Path | None = None) -> Path:
+    here = (directory or Path.cwd()).resolve()
     for path in (here, *here.parents):
-        if (path / ".git").exists():
+        if checkout(path):
             return path
     return here
 

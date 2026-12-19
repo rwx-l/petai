@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tailor import automatic
+from tailor.review import Row
 
 from petai.history import directory, history, new_transcript
 from petai.subscription import ChatError
@@ -21,7 +23,7 @@ def test_transcript(isolated: Path) -> None:
 
     Why: an unexpected exit should preserve completed messages for review.
     How: read the first file mid-session, then start a separate session.
-    Covers: permissions, schema, UTC, escaping, filtering and ID ordering.
+    Covers: permissions, schema, UTC, escaping, literal text and ID ordering.
     Not covered: concurrent writers to the same ID, which Petai never opens.
     """
     assert list(history(None)) == []
@@ -38,12 +40,12 @@ def test_transcript(isolated: Path) -> None:
         )
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        assert "example" not in path.read_text()
+        assert "[[private:example]]" in path.read_text()
         assert list(history(log.id)) == path.read_text().splitlines()
         start, user, assistant = map(json.loads, history(log.id))
         assert (start["schema"], start["id"], start["provider"]) == (1, log.id, "claude")
         assert datetime.fromisoformat(user["at"]).tzinfo == UTC
-        assert user["text"] == "first [redacted]"
+        assert user["text"] == "first [[private:example]]"
         assert assistant["text"] == "two\nlines\x1b"
     with new_transcript() as other:
         assert list(history(None)) == [other.id, log.id]
@@ -98,7 +100,8 @@ def test_untrusted_paths(isolated: Path) -> None:
     assert list(history(None)) == []
 
 
-def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("in_home", [True, False])
+def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch, in_home: bool) -> None:
     """History follows a worktree, including linked worktrees with a .git file.
 
     Why: a different project must not be offered the operator's earlier conversation.
@@ -106,10 +109,15 @@ def test_project_scope(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Covers: sharing within one root and rejecting a known ID from another project.
     Not covered: moving the worktree or replacing the directory at the same path.
     """
-    (isolated / ".git").mkdir()
+    root = isolated if in_home else isolated / "project"
+    (root / ".git").mkdir(parents=True)
+    if in_home:
+        # An empty HOME/.git can also be an environment placeholder.
+        (root / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    monkeypatch.chdir(root)
     with new_transcript() as log:
         log.user(1, "first project")
-    subdir = isolated / "app"
+    subdir = root / "app"
     subdir.mkdir()
     monkeypatch.chdir(subdir)
     assert list(history(None)) == [log.id]
@@ -160,3 +168,89 @@ def test_refuse_bad_history(damage: str, isolated: Path) -> None:
     with pytest.raises(ChatError), new_transcript(log.id):
         pytest.fail("invalid transcript accepted")
     assert path.read_text() == text
+
+
+def test_tailor_after_save(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only a completed, saved reply can start an enabled Tailor review.
+
+    Why: a failure in optional capture must leave the operator's chat usable.
+    How: substitute the submission boundary, then resume after enabling capture.
+    Covers: opt-in, verbatim saved context, interrupted output and worker failure.
+    Not covered: a real reviewer or model account.
+    """
+    calls: list[list[Row]] = []
+
+    def submit(project: Path, source: str, session: str, rows: list[Row]) -> None:
+        assert (project, source, session) == (isolated, "petai", log.id)
+        calls.append(rows)
+        raise OSError
+
+    monkeypatch.setattr(automatic, "submit", submit)
+    with new_transcript() as log:
+        log.user(1, "Use UTC. [[private:literal]]")
+        log.assistant(1, "Understood.", "completed", None, {})
+    assert calls == []
+    automatic.configure(True)
+    with new_transcript(log.id) as resumed:
+        resumed.user(2, "Try it.")
+        resumed.assistant(2, "Hidden", "interrupted", None, {})
+        assert calls == []
+        resumed.user(3, "Again.")
+        resumed.assistant(3, "Which timezone?", "completed", None, {})
+    assert len(calls) == 1
+    assert "Hidden" not in json.dumps(calls)
+    assert calls[0][0]["text"] == "Use UTC. [[private:literal]]"
+    assert calls[0][-1]["text"] == "Which timezone?"
+    assert json.loads(list(history(log.id))[-1])["status"] == "completed"
+
+
+def test_history_paths(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A project keeps its history through aliases and branch changes but not moves.
+
+    Why: history should be predictable even when two checkouts have the same name.
+    How: save one chat, switch the branch marker, follow a link and rename the folder.
+    Covers: resolved paths, branch independence and reuse of the original path.
+    Not covered: concurrent moves during a chat.
+    """
+    # A branch change keeps the worktree in place.
+    root = isolated / "shop"
+    (root / ".git").mkdir(parents=True)
+    head = root / ".git/HEAD"
+    head.write_text("ref: refs/heads/main\n")
+    monkeypatch.chdir(root)
+    with new_transcript() as log:
+        log.user(1, "question")
+    head.write_text("ref: refs/heads/feature\n")
+    assert list(history(None)) == [log.id]
+
+    # Aliases resolve to the same folder.
+    alias = isolated / "alias"
+    alias.symlink_to(root)
+    monkeypatch.chdir(alias)
+    assert list(history(None)) == [log.id]
+
+    # Moving the checkout leaves the file behind under its original project ID.
+    moved = root.rename(isolated / "shop-fix")
+    monkeypatch.chdir(moved)
+    assert list(history(None)) == []
+    (root / ".git").mkdir(parents=True)
+    monkeypatch.chdir(root)
+    assert list(history(None)) == [log.id]
+
+
+def test_outside_git(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Outside a checkout, a child directory has its own history.
+
+    Why: unrelated folders should not inherit a parent conversation.
+    How: create a chat outside Git and inspect history in a nested folder.
+    Covers: separate lists and refusal to open the parent ID from the child.
+    Not covered: nested worktrees, exercised in test_project_scope.
+    """
+    with new_transcript() as log:
+        log.user(1, "notes")
+    child = isolated / "drafts"
+    child.mkdir()
+    monkeypatch.chdir(child)
+    assert list(history(None)) == []
+    with pytest.raises(ChatError, match="storage"):
+        list(history(log.id))

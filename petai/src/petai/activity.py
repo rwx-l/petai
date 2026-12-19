@@ -11,20 +11,14 @@ from claude_agent_sdk import (
     ToolUseBlock,
     UserMessage,
 )
-from tailor.project import Skill, read_skill
+from tailor.project import Skill
 
 from petai.history import Transcript
-from petai.redaction import redact
-
-
-def load_skill(name: str) -> Skill:
-    source = read_skill(name)
-    return Skill(source.name, source.sha256, redact(source.text))
 
 
 def label(value: object) -> str | None:
     if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,128}", value):
-        return redact(value)
+        return value
     return None
 
 

@@ -1,0 +1,4 @@
+Parser. Use a CSV reader that honors the input’s quoting and delimiter conventions.
+Units. Convert compatible quantities to a common unit before summing. Report the unit.
+Tables. Preserve blanks as missing unless the data specification explicitly defines them as zero. Retain measured zeros.
+Cache. Include the tenant ID in cache keys for tenant-private results. Share keys only for data explicitly common to all tenants.

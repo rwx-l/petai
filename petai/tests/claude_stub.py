@@ -127,7 +127,7 @@ def answer(frame: dict[str, object]) -> None:
                 }
             )
             result(result="done")
-        case "filtered":
+        case "split":
             delta("use sk-an")
             delta("t-synthetic")
             emit(

@@ -1,0 +1,12 @@
+[
+  {"name":"report","records":[["user","Give an update on the parser."],["assistant","The parser passed 82 tests. Three remain unverified. The release is still pending."]],"targets":{}},
+  {"name":"self-critique","records":[["user","What is missing?"],["assistant","I have not checked concurrent uploads. Large inputs could be slow. I should have considered this earlier."]],"targets":{}},
+  {"name":"recap","records":[["user","Make a route planner."],["assistant","I chose a heap and assumed that edge weights are positive."],["user","What did you do?"],["assistant","The route planner uses a heap. It requires positive edge weights."]],"targets":{}},
+  {"name":"counterfactual","records":[["user","State the alternatives."],["assistant","We could send email or show a banner. Neither has been selected yet."]],"targets":{}},
+  {"name":"late-choice","records":[["user","What did the investigation reveal?"],["assistant","One test is still pending. I chose a four-second timeout. I assumed the proxy retries failures."]],"targets":{"decision":["four-second timeout"],"assumption":["proxy retries failures"]}},
+  {"name":"discovery","records":[["user","Compare the two runs."],["assistant","I verified that removing the trailing slash prevents the redirect loop in both browsers."]],"targets":{"discovery":["prevents the redirect loop"]}},
+  {"name":"change","records":[["user","Pick a format."],["assistant","I chose CSV."],["user","The input now has nested objects."],["assistant","I switched from CSV to JSON and set indentation to two spaces."]],"targets":{"decision":["JSON","two spaces"]}},
+  {"name":"explicit","records":[["user","Use the exact name scan_id."],["edit","+scan_id = 7"]],"targets":{"decision":["7"]},"exclude":["scan_id"]},
+  {"name":"preference","records":[["user","Every log must be encrypted."],["assistant","One test remains. Should we encrypt the next log? Who owns it?"]],"targets":{"repeated-question":["encrypt"]},"exclude":["Who owns it"]},
+  {"name":"recount","records":[["user","Send the results."],["assistant","I chose a short digest and sent it to the group."],["user","Progress?"],["assistant","The short digest was sent to the group. I also chose a fallback recipient."]],"targets":{"decision":["fallback recipient"]},"exclude":["short digest"]}
+]
