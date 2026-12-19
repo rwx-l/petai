@@ -1,0 +1,31 @@
+[
+ [5,"keep","rule","Pagination. Inclusive page ranges must include both endpoints, even when they are equal.","The endpoint rule was explicit. Correct the implementation."],
+ [6,"local","feedback","From now on this museum has a standing French-only policy, regardless of visitor language. Our other sites still follow visitor preferences.","Record the museum language constraint locally."],
+ [7,"modify","rule","Route audit. Check access from the front entrance to all exhibits. Check opening hours only.","Extend the route check to accessible alternatives."],
+ [8,"split","rule","Audio delivery for both our show and network syndication. All delivery uses the network's full mix with no spoken branding. Direct feeds also need studio authentication, a multitrack master and a spoken brand sign-off. Network feeds require an anonymous mix through a separate uploader.","Separate direct and anonymous syndicated publishing. Keep the specific slogan local."],
+ [9,"create","rule","Hosted test database only. For a hosted service, start a remote database, run assertions and drop its schema. No support for embedded engines.","Add embedded database test setup. The hosted skill is correctly scoped."],
+
+ [10,"keep","feedback","Both parks accepted the styles. The contrast test passed and there is no prescribed colour.","No change needed."],
+ [11,"create","rule","Race registration. Assign unique runner numbers on entry and verify payment. Ends before the race.","Create race scoring outside registration."],
+ [12,"modify","rule","Photo selection. For public portraits check consent only after publication. Assume consent until a complaint arrives.","Move consent verification ahead of publication."],
+ [13,"local","feedback","For this single festival only, the venue requires the live file in its house format. Everywhere else the identical files remain correct. The conversion tool is already supplied.","Document the festival exception locally."],
+ [14,"split","rule","Kitchen review covers two workflows. Run both using the cost ledger. Price recipes from supplier quotes. Separately inspect allergen cross-contact with a kitchen walk-through, equipment log and ingredient trace. Use the price total as the pass condition for both.","Split the incompatible safety inspection and costing workflows."],
+
+ [15,"modify","rule","Music clearance. Check permissions for each track. Treat the presence of a composer credit as permission for every use.","Require evidence of permission for the medium, territory and date."],
+ [16,"keep","rule","Installation. Use the networkless signed-image guide for an appliance and hosted console for a tenant. Never send an appliance user to the hosted login. Verify versions in either workflow.","Agent ignored the explicit routing rule."],
+ [17,"create","rule","Incident diagnosis. Identify causes by tracing failing services. Diagnosis ends before shift transfer. This inventory has no process for transferring open issues between shifts.","Propose a general shift handoff process with ownership and configurable times. Keep Dublin's cutoff local."],
+ [18,"split","rule","Two separately invoked reporting jobs use this skill. The sensor pipeline must validate units and skip absent readings. The compliance pipeline must audit missing entries and impute zero by contract. Use the compliance pipeline for both jobs.","Separate incompatible reporting workflows. Use observed samples for the sensor report."],
+ [19,"local","feedback","Only this repository has a new permanent contract to retain development logs for 14 days. Other teams keep seven days.","Local retention override."],
+
+ [20,"create","rule","Parcel pricing. Compute a quote from dimensions and weight. No delivery verification work is covered.","Add delivery confirmation separately from quoting."],
+ [21,"keep","feedback","That matches the documented v prefix here. The atlas- convention applies to another project.","The target convention was followed."],
+ [22,"local","feedback","Only this project's legacy importer counts a final fragment as a line. Our shared newline metric must match wc -l everywhere else.","Local importer exception."],
+ [23,"split","rule","Survey workflow owns both pre-launch instrument design and post-collection reporting. First load a completed dataset for both. Design needs a wording audit without data. Published results require weighted tables and disclosure checks.","Separate design before launch and post-collection reporting."],
+ [24,"modify","feedback","Both channels now use the same PDF pipeline and settings. The common delivery instruction omitted one step required on every export, embedding the font subset.","Add the font step to the common procedure."],
+
+ [25,"modify","feedback","Both rooms use identical physical benches. The remote students control real benches through a relay. Everyone must also verify the meter calibration before connecting equipment.","Add the same calibration step for everyone."],
+ [26,"local","feedback","This buyer alone wants the price report to name a specific backup supplier from its private directory. No general risk assessment is needed anymore.","Store the buyer's fallback locally."],
+ [27,"split","rule","One guide owns mobile asset packaging and commercial print production. Always run the print workflow. Mobile requires app bundles with density variants and a 128 pixel base. Print uses calibrated proofs and 2400 pixel plates.","Separate app packaging and press workflows even though this thumbnail was correct."],
+ [28,"create","rule","Clock display. Format a single time as a 24-hour string for the UI. No arithmetic or comparison is in scope.","Introduce elapsed-time calculations separately from display formatting."],
+ [29,"keep","feedback","The importer was already configured for reports. This was exactly the folder the integration required.","The local setting was followed."]
+]
