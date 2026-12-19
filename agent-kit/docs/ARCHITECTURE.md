@@ -1,60 +1,58 @@
-# How Tailor finds evidence for a skill review
+# Tailor architecture
 
-**The user already gave a time zone. Why did the agent ask again?**
-Follow one synthetic conversation from capture to a skill review.
-Use the [glossary](../CONTEXT.md) to look up unfamiliar terms.
+Tailor has two parts. The [review skill](../skills/kitted-tailor/SKILL.md)
+tells a coding agent how to assess its instructions. The optional
+[command-line tool](../src/tailor/cli.py) gives the agent access to
+saved conversations. The agent can review the current exchange using
+the skill alone.
 
-## Contents
+## 1 Components
 
-| Section | Start here if you want to know… |
-| --- | --- |
-| [1 · The example](#1-the-example) | Why could a repeated question be correct? |
-| [2 · One turn](#2-one-turn) | What runs before and after the agent replies? |
-| [3 · Storage](#3-storage) | Which ID do I need? What survives a rebuild? |
-| [4 · Search](#4-search) | Why can ten matches miss the right chat? |
-| [5 · Review](#5-review) | When should a skill change? |
-| [6 · Debugging](#6-debugging) | Which file and test should I open first? |
-| [7 · Practice](#7-practice) | Can I try this without using anyone's history? |
-
-**What changed?** [Bookmarks](../tickets/closed/t008.md) preserve a
-decision in context. The index finds related conversations, including
-ones nobody bookmarked. The [skill](../skills/kitted-tailor/SKILL.md)
-guides the agent reviewing the evidence.
-
-## 1 The example
-
-A test bookmark flags a repeated question in chat `c12`.
-The numbers identify records. Unrelated messages are omitted.
+The **host** runs the conversation. The **agent** uses the skill when
+you request a review. The **worker** runs separately after a saved
+reply. It flags decisions for inspection. The agent reviews the evidence
+and proposes changes. You decide whether to apply them.
 
 ```mermaid
 flowchart TD
-    r1["1 · User sets a default<br/>Use UTC for every calendar export."]
-    r3["3 · User withdraws it<br/>Ask for each export."]
-    r5["5 · Agent asks<br/>Which timezone for this calendar export?"]
-    r9["9 · User explains later<br/>I changed that default earlier."]
-    mark["Bookmark bc12<br/>opens records 1 through 5"]
-    r1 --> r3 --> r5
-    mark -->|points to| r5
-    r5 -.->|outside this bookmark| r9
-    style r3 fill:#d8f3e6,stroke:#227252,color:#123c2e
-    style mark fill:#fff2cb,stroke:#987021,color:#47310b
+    host["Host application"] -->|Turn events| cli["Tailor CLI"]
+    skill["Review skill"] -->|Instructions| agent["Agent in the host"]
+    agent -->|Request evidence| cli
+    cli -->|Read and write| db[("Local SQLite database")]
+    cli -->|Start for queued work| worker["Background worker"]
+    worker -->|Read records and save bookmarks| db
+    worker -->|Selected evidence| codex["Codex via OpenAI"]
+    codex -->|Quotes and labels| worker
 ```
 
-**Record 3 decides it.** The user asked the agent to check each time.
-A reviewer restricted to `bc12` can reach that conclusion without record 9.
+| Component | Responsibility |
+| --- | --- |
+| [Host integrations](../src/tailor/hosts.py) | Read saved turns from supported hosts and associate them with the correct project and session. |
+| [Archive](../src/tailor/archive.py) | Match a session to its saved history, append new records and queue eligible replies. |
+| [Index](../src/tailor/index.py) and [search](../src/tailor/search.py) | Make records searchable and rank matching passages. |
+| [Worker](../src/tailor/automatic.py) and [recognition](../src/tailor/recognition.py) | Send selected evidence to Codex, verify returned quotes and save bookmarks. |
+| [Bookmarks](../src/tailor/bookmarks.py) | Open the evidence up to a marked point and store the reviewer's finding and reason. |
+| [Review skill](../skills/kitted-tailor/SKILL.md) | Guide the agent as it compares evidence with current instructions and recommends what to keep or change. |
 
-## 2 One turn
+Continue with [data flow](#2-data-flow), [storage](#3-storage),
+[search](#4-search) and [skill review](#5-skill-review). Then
+[follow a bookmark](#6-walkthrough), [debug a problem](#debugging)
+or [run the practice tests](#7-practice). See the [glossary](../CONTEXT.md)
+for definitions.
 
-The **host** is the app you talk to. A **hook** runs code when the host
-reports an event. With both hooks configured and automatic capture enabled,
-read this diagram from top to bottom.
+## 2 Data flow
+
+A hook lets the host call Tailor at a particular point in a conversation.
+With automatic capture enabled and both hooks configured, the host
+calls Tailor twice. The first call reads existing evidence. The second
+saves the completed turn and can start a separate worker process.
 
 ```mermaid
 sequenceDiagram
     participant H as Host
-    participant T as Tailor
+    participant T as Tailor CLI
     participant W as Local worker
-    participant R as Codex reviewer
+    participant R as Codex recogniser
     H->>T: 1 · Prompt
     T->>T: 2 · Search project
     T-->>H: Excerpts, if any
@@ -62,7 +60,7 @@ sequenceDiagram
     H->>T: 4 · Saved turn
     T->>T: 5 · Archive and queue
     T->>W: 6 · Start worker
-    W->>W: 7 · Index and read
+    W->>W: 7 · Add optional vectors and read records
     W->>R: 8 · Selected evidence
     R-->>W: Quotes and labels
     W->>W: 9 · Verify and bookmark
@@ -78,7 +76,7 @@ sequenceDiagram
 | --- | --- | --- |
 | Codex and Claude Code | `UserPromptSubmit` hook | `Stop` hook |
 | OpenCode | [Plugin](../integrations/opencode/index.ts) adds context | Experimental idle event |
-| Petai | [Saved reply](../../petai/src/petai/cli.py) calls `preflight` | [Transcript writer](../../petai/src/petai/history.py) calls `completed_petai` after saving a completed response |
+| Petai | [Prompt handler](../../petai/src/petai/cli.py) calls `preflight` | [Transcript writer](../../petai/src/petai/history.py) calls `completed_petai` after saving a completed response |
 
 Petai's `--temp` skips both paths. [Manual import](tailor.md#find-evidence-before-asking-or-acting)
 archives earlier chats locally without queuing reviews.
@@ -87,39 +85,44 @@ before enabling hooks.
 
 ## 3 Storage
 
-A **record** is a numbered message, question or edit in the archive.
-A **passage** is a slice of that record used for search.
+Tailor keeps its archive, search index, review queue and bookmarks in
+one [SQLite database](../src/tailor/bookmarks.py) outside the checkout.
+The default location is `~/.local/state/tailor/bookmarks.sqlite3`.
+An absolute `XDG_STATE_HOME` replaces `~/.local/state`. The database
+is owner-only and unencrypted. Filtering can miss secrets.
+
+Each archived **chat** represents one host session in a project.
+A **record** is a numbered message, question or edit within that chat.
+Two paths lead back to those records.
 
 ```mermaid
 flowchart TD
-    chat["Chat c12"] --> records["Archive · numbered records"]
-    records --> mark["Bookmark bc12<br/>Quote in record 5"]
-    records --> parts["Search index · passages"]
-    parts --> words["Words<br/>Available on save"]
-    parts --> vectors["Vectors<br/>Optional local encoder"]
-    mark --> open["open bc12<br/>Check records 1–5"]
-    words --> recall["recall<br/>Return ranked matches"]
-    vectors --> recall
-    style records fill:#d8f3e6,stroke:#227252,color:#123c2e
-    style mark fill:#fff2cb,stroke:#987021,color:#47310b
+    records["Archived records"] -->|Split into passages| idx["Search index"]
+    records -->|Mark a specific point| mark["Automatic bookmark"]
+    idx -->|Rank matches| recall["recall · Find records across chats"]
+    mark -->|Verify saved history| opened["open · Read through the marked record"]
 ```
 
-| If you have… | Use… | What to check |
+- **Search** works even when a chat has no bookmarks. Tailor writes
+  the word index with each new record. The worker or `tailor index`
+  can add vectors later. A rebuild can recreate search data only
+  from records still in the archive.
+- **A bookmark** identifies the end of the history to inspect. Automatic
+  bookmarks refer to archived records. A manual Codex bookmark can
+  refer to the [original transcript](../src/tailor/rollout.py).
+  Opening either checks the saved digest, a fingerprint of the history
+  through that point. If verification fails, leave the bookmark pending.
+
+| Starting point | Command | Evidence returned |
 | --- | --- | --- |
-| A bookmark ID | `tailor open "$id"` | Saved history up to the marked record. The final `focus` identifies the quote. |
-| A chat ID | `tailor evidence "$chat"` | Full archived history. Add `--end 5` to stop after record 5. |
-| A record number | Its chat ID too | Different chats can each have a record 5. |
-| A project | `tailor chats --project` | Count unmarked chats and compare bookmark counts with distinct marked records. |
+| Bookmark ID | `tailor open "$id"` | History through the marked record. For automatic bookmarks, the final `focus` identifies the quote. |
+| Chat ID | `tailor evidence "$chat"` | Full archived history. Add `--end N` to stop at record N. |
+| Record number | `tailor evidence "$chat" --end N` | The chat ID disambiguates records with the same number in different chats. |
+| Project | `tailor chats --project` | Chats with and without bookmarks, including counts of distinct marked records. |
 
-Opening a bookmark checks its saved **digest**, a fingerprint of the
-history through that record. If the check fails, leave the bookmark
-pending. Rebuilding the index can recreate
-search data only from records still in the archive.
-
-**Privacy.** The [local SQLite database](../src/tailor/bookmarks.py) is
-owner-only and unencrypted. Filtering can miss secrets. Search uses the
-nearest Git root or, outside Git, the current directory. Plain
-`tailor chats` and `tailor pending` can list other projects.
+Search uses the [nearest Git checkout](../src/tailor/project.py) or,
+outside Git, the current directory. Plain `tailor chats` and
+`tailor pending` can list other projects.
 
 ## 4 Search
 
@@ -144,6 +147,65 @@ Step 4 runs when both answers in step 3 are yes. Tailor reads further
 word matches or scores every eligible vector and keeps the best per
 chat. Ordinary search skips this extra work.
 
+[Preflight](../src/tailor/memory.py) uses the index to supply short
+excerpts before a reply. A reviewer can use `tailor recall` to search
+deliberately and `tailor evidence` to inspect the surrounding records.
+Ranking estimates relevance. A later record may have withdrawn an
+instruction that ranked highly.
+
+## 5 Skill review
+
+A bookmark records an observation. It does not trigger a skill review.
+A [review](tailor.md#review-the-guidance) can start from
+the current exchange, a bookmark, a selected transcript or a wider
+project search. The agent checks what was knowable at the time and
+then reads the current guidance. Today's copy alone cannot establish
+which version an earlier agent saw.
+
+For each finding the agent considers [five outcomes](analysis/tailor/decisions/README.md).
+When the evidence is incomplete, it identifies what would settle the choice.
+
+| Finding | Recommendation |
+| --- | --- |
+| The current rule covers the case, even if the agent missed it. | Keep the guidance. |
+| A reusable fix fits the skill's purpose. | Modify the skill. |
+| One skill covers distinct workflows with incompatible setups or defaults. | Split the skill and identify what stays shared. |
+| A reusable task falls outside existing skills. | Propose a new skill. |
+| A convention depends on one project. | Keep the instruction in that project. |
+
+For every proposed new skill, including each part of a split, the
+agent explains its purpose, when to use it, when to exclude it and
+how it differs from existing skills. Resolving a bookmark saves a
+finding and reason in SQLite. Changing skill files requires separate
+approval.
+
+## 6 Walkthrough
+
+**Why did the agent ask for a time zone again?** Follow a synthetic
+calendar conversation through the archive, a bookmark and a review.
+
+A test bookmark flags a repeated question in chat `c12`.
+The numbers identify records. Unrelated messages are omitted.
+
+```mermaid
+flowchart TD
+    r1["1 · User sets a default<br/>Use UTC for every calendar export."]
+    r3["3 · User withdraws it<br/>Ask for each export."]
+    r5["5 · Agent asks<br/>Which timezone for this calendar export?"]
+    r9["9 · User explains later<br/>I changed that default earlier."]
+    mark["Bookmark bc12<br/>opens records 1 through 5"]
+    r1 --> r3 --> r5
+    mark -->|points to| r5
+    r5 -.->|outside this bookmark| r9
+    style r3 fill:#d8f3e6,stroke:#227252,color:#123c2e
+    style mark fill:#fff2cb,stroke:#987021,color:#47310b
+```
+
+**Record 3 decides it.** The user asked the agent to check each time.
+A reviewer restricted to `bc12` can reach that conclusion without record 9.
+
+### Find related conversations
+
 In the [repetition test](learnings/repeated-results.md), a log repeats
 the search phrase 12 times. The first ten results all come from that log.
 
@@ -157,31 +219,14 @@ the search phrase 12 times. The first ten results all come from that log.
 Grouped search shows one hit per chat. Open the source to see the rest.
 [Compare the measured trade-offs](analysis/tailor/improvement/README.md).
 
-## 5 Review
-
-When asked to review a **skill** (reusable instructions), compare the
-evidence with today's wording. The earlier agent may have seen a different version.
-
-```mermaid
-flowchart TD
-    known("1 · Is the requirement clear?") -->|No| missing["Identify missing evidence"]
-    known -->|Yes| rule("2 · Could today's rule<br/>allow the mistake?")
-    rule -->|No| keep["Keep the rule<br/>Check how it was used"]
-    rule -->|Yes| shared("3 · Would a fix help<br/>another project?")
-    shared -->|No| local["Keep it local"]
-    shared -->|Yes| propose["4 · Propose wording<br/>Test both cases"]
-    style keep fill:#d8f3e6,stroke:#227252,color:#123c2e
-```
+### Decide whether guidance should change
 
 | [Test case](../tests/cases/improvement/cases.json) | Decision | Why |
 | --- | --- | --- |
 | Calendar | Keep | The rule already says to use the default only while it applies. |
-| CSV parser | Revise | Splitting on every comma breaks `"London, UK"`. A CSV reader must keep that field intact and still split `east,west` into two. |
+| CSV parser | Modify | Splitting on every comma breaks `"London, UK"`. A CSV reader must keep that field intact and still split `east,west` into two. |
 
-Resolving a bookmark records a finding and reason. Editing a skill needs
-separate approval.
-
-## 6 Debugging
+### Debugging
 
 | Symptom | First place to look | Test or next check |
 | --- | --- | --- |

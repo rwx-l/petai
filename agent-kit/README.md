@@ -47,10 +47,8 @@ The review skill can [recommend keeping, changing, splitting or creating
 a skill](docs/tailor.md#who-decides-whether-to-create-a-skill), or explain
 why a rule belongs in this project. You approve any changes.
 
-The optional [Tailor CLI](docs/tailor.md) lets you revisit saved conversations,
-search across chats and bookmark decisions. [Petai](../petai/README.md)
-is a separate application for chatting with Claude and reviewing saved
-exchanges. You can use Agent Kit directly in Codex without it.
+The optional [Tailor CLI](docs/tailor.md) lets you revisit saved
+conversations, search across chats and bookmark decisions.
 
 ## Use a skill in another project
 

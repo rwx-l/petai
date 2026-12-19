@@ -305,7 +305,7 @@ publishing instructions also conflict.
 If you previously installed `kitted-skill-improvement`, retire that copy
 so its automatic review instructions no longer run.
 
-[Follow a conversation through the code](ARCHITECTURE.md),
+[Explore Tailor’s architecture](ARCHITECTURE.md),
 [try a search with synthetic data](learnings/repeated-results.md)
 or [compare the results of four skill edits](analysis/tailor/improvement/README.md).
 
