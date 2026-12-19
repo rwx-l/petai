@@ -23,7 +23,7 @@ def test_transcript(isolated: Path) -> None:
 
     Why: an unexpected exit should preserve completed messages for review.
     How: read the first file mid-session, then start a separate session.
-    Covers: permissions, schema, UTC, escaping, filtering and ID ordering.
+    Covers: permissions, schema, UTC, escaping, literal text and ID ordering.
     Not covered: concurrent writers to the same ID, which Petai never opens.
     """
     assert list(history(None)) == []
@@ -40,12 +40,12 @@ def test_transcript(isolated: Path) -> None:
         )
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        assert "example" not in path.read_text()
+        assert "[[private:example]]" in path.read_text()
         assert list(history(log.id)) == path.read_text().splitlines()
         start, user, assistant = map(json.loads, history(log.id))
         assert (start["schema"], start["id"], start["provider"]) == (1, log.id, "claude")
         assert datetime.fromisoformat(user["at"]).tzinfo == UTC
-        assert user["text"] == "first [redacted]"
+        assert user["text"] == "first [[private:example]]"
         assert assistant["text"] == "two\nlines\x1b"
     with new_transcript() as other:
         assert list(history(None)) == [other.id, log.id]
@@ -175,7 +175,7 @@ def test_tailor_after_save(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
     Why: a failure in optional capture must leave the operator's chat usable.
     How: substitute the submission boundary, then resume after enabling capture.
-    Covers: opt-in, saved context, filtering, interrupted output and worker failure.
+    Covers: opt-in, verbatim saved context, interrupted output and worker failure.
     Not covered: a real reviewer or model account.
     """
     calls: list[list[Row]] = []
@@ -187,7 +187,7 @@ def test_tailor_after_save(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(automatic, "submit", submit)
     with new_transcript() as log:
-        log.user(1, "Use UTC. [[private:Hidden]]")
+        log.user(1, "Use UTC. [[private:literal]]")
         log.assistant(1, "Understood.", "completed", None, {})
     assert calls == []
     automatic.configure(True)
@@ -199,6 +199,6 @@ def test_tailor_after_save(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> N
         resumed.assistant(3, "Which timezone?", "completed", None, {})
     assert len(calls) == 1
     assert "Hidden" not in json.dumps(calls)
-    assert calls[0][0]["text"] == "Use UTC. [redacted]"
+    assert calls[0][0]["text"] == "Use UTC. [[private:literal]]"
     assert calls[0][-1]["text"] == "Which timezone?"
     assert json.loads(list(history(log.id))[-1])["status"] == "completed"

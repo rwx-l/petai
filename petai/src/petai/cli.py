@@ -15,10 +15,10 @@ from claude_agent_sdk import ClaudeSDKError
 from tailor import ReviewError
 from tailor.cli import add_review_arguments
 from tailor.memory import preflight
-from tailor.project import Skill
+from tailor.project import Skill, read_skill
 from tailor.review import REQUEST
 
-from petai.activity import TurnTrace, load_skill
+from petai.activity import TurnTrace
 from petai.history import Transcript, history, new_transcript
 from petai.review import prepare
 from petai.session import LOST, ReplyInfo, Session, chat
@@ -92,12 +92,11 @@ async def saved_reply(
         )
         status = "interrupted" if stop.is_set() else "completed"
     finally:
-        # A credential can straddle any two deltas. Filter only after joining them.
         log.assistant(turn, "".join(chunks), status, info.model, info.usage)
 
 
 async def interact(*, save: bool, resume: str | None, skill_name: str | None) -> None:
-    skill = load_skill(skill_name) if skill_name is not None else None
+    skill = read_skill(skill_name) if skill_name is not None else None
     async with chat() as session:
         with new_transcript(resume) if save else nullcontext() as log:
             if log is not None:
@@ -167,7 +166,7 @@ def main() -> int:
     review.add_argument(
         "--send",
         action="store_true",
-        help="Send the selected evidence to Claude without redaction and print its proposal.",
+        help="Send the selected evidence verbatim to Claude and print its proposal.",
     )
     args = parser.parse_args()
     if args.command == "chat" and args.resume is not None and not args.save:

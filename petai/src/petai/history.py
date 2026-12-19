@@ -18,7 +18,6 @@ from claude_agent_sdk import __version__
 from tailor.hosts import completed_petai
 from tailor.project import project_root
 
-from petai.redaction import redact
 from petai.subscription import ChatError
 
 _ID = re.compile("[0-9a-f]{32}")
@@ -86,16 +85,14 @@ class Transcript:
         self.record(
             "user",
             turn=turn,
-            text=redact(prompt),
+            text=prompt,
             resumed=self.resumed and turn == self.last_turn + 1,
         )
 
     def assistant(
         self, turn: int, reply: str, status: str, model: str | None, usage: dict[str, int]
     ) -> None:
-        self.record(
-            "assistant", turn=turn, text=redact(reply), status=status, model=model, usage=usage
-        )
+        self.record("assistant", turn=turn, text=reply, status=status, model=model, usage=usage)
         if status == "completed":
             completed_petai(self.id)
 
@@ -192,7 +189,7 @@ def restore(identifier: str, stream: TextIO) -> Transcript:
                 and status in ("completed", "failed", "interrupted")
             ):
                 if status == "completed":
-                    pairs.append({"user": redact(pending), "assistant": redact(text)})
+                    pairs.append({"user": pending, "assistant": text})
                 pending = None
             case {"event": "tool_request" | "tool_result" | "skill", "turn": number} if (
                 pending is not None and number == turn

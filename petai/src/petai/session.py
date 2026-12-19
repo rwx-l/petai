@@ -19,7 +19,6 @@ from claude_agent_sdk import (
 from tailor.project import Skill
 
 from petai.activity import TurnTrace
-from petai.redaction import redact
 from petai.subscription import ChatError, check_billing, subscription
 
 QUOTA = "Claude usage limit reached. Wait for your plan to reset."
@@ -125,7 +124,7 @@ class Session:
         async with asyncio.timeout(300):
             if skill is not None:
                 context = f"Operator-selected skill {skill.name}:\n{skill.text}\n\n" + context
-            await self.client.query(context + redact(prompt))
+            await self.client.query(context + prompt)
             if skill is not None and trace is not None:
                 trace.supplied(skill)
             reader = asyncio.create_task(self._read(write, interrupted, trace))
