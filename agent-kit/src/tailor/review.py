@@ -18,10 +18,19 @@ Examine the exchange in context. Separate what was known at each step from later
 User-role text may include injected context.
 Assess the current guidance supplied, including conflicts. Do not assume which
 skills were delivered or followed. Consider selection, execution and local preferences.
-Say what evidence is missing. The historical cause may remain unknown.
-Recommend the smallest justified change or explain why none is needed.
-For an edit, give wording, a benefit to another project, a regression case and
-a contrasting case that should stay unchanged. Do not apply changes."""
+For each finding, recommend the smallest justified option. If evidence is
+insufficient, say what would settle the choice. An omitted skill may still exist.
+- Keep existing guidance. Cite the rule that covers the case or explain the execution error.
+- Modify an existing skill. Fix a gap within its current purpose.
+- Split an existing skill. Separate distinct setups or defaults and identify shared rules.
+- Create a new skill. Explain why a reusable task falls outside the closest existing skills.
+- Keep the instruction project-specific. Identify the local constraint and where it belongs.
+For each new skill, including splits, give its purpose, when it applies,
+when to exclude it and how it differs from existing skills. Give one request
+that should select it and a similar one that should not.
+For edits, give wording, a regression case and a contrasting case that should
+stay unchanged. Explain how a shared change helps another project.
+Creating or changing skills requires explicit user approval. Do not apply changes."""
 
 type Row = dict[str, object]
 

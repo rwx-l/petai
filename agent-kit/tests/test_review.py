@@ -20,6 +20,38 @@ def lines(*rows: object) -> str:
     return "".join(json.dumps(row) + "\n" for row in rows)
 
 
+def test_review_options_without_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A review can propose a missing skill even when no candidate was selected.
+
+    Why: defaulting to edits overlooks gaps and project-specific preferences.
+    How: preview a single exchange without a skills directory or model.
+    Covers: five options, scope of a new skill and the approval boundary.
+    Not covered: a reviewer's judgement on each case. See tailor-review.md.
+    """
+    monkeypatch.chdir(tmp_path)
+    Path("chat.jsonl").write_text(lines({"event": "user", "text": "Review the export."}))
+    assert review(monkeypatch, "petai", "chat.jsonl") == 0
+    header, message = map(json.loads, capsys.readouterr().out.splitlines())
+    assert message["text"] == "Review the export."
+    assert "candidate" not in header
+
+    # Check the instructions the reviewer receives independently of the prompt constant.
+    task = header["task"]
+    assert [line.split(".", 1)[0] for line in task.splitlines() if line.startswith("- ")] == [
+        "- Keep existing guidance",
+        "- Modify an existing skill",
+        "- Split an existing skill",
+        "- Create a new skill",
+        "- Keep the instruction project-specific",
+    ]
+    for requirement in ("purpose", "when it applies", "when to exclude it", "differs from"):
+        assert requirement in task
+    assert "explicit user approval" in task
+    assert "Do not apply changes." in task
+
+
 def test_delayed_correction_keeps_evidence_separate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
