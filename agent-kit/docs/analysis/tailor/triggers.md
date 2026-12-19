@@ -83,10 +83,10 @@ owner-only local permissions.
 | `tailor hook codex`, `claude` or `opencode` | Receives a completed turn on stdin. If eligible, appends records and requests a worker. | A review can follow |
 | `tailor process JOB` | Internal worker entry point. Fills local vectors, claims review work and checks other due jobs. | Yes, for eligible reviews |
 | `tailor retry` | Previews failed and due work across projects while enabled. Add `--apply` to resubmit. | Only on application |
-| `tailor recall QUERY` | Searches this project and returns contextual matches and any suggested ticket connections | No |
+| `tailor recall QUERY` | Searches this project and returns contextual matches and any suggested ticket connections. Optional `--distinct-chats` can search beyond the usual shortlist | No |
 | `tailor evidence CHAT` | Verifies and returns the filtered archived conversation in this project. Optional `--end N` selects an inclusive prefix. | No |
 | `tailor discover` | Groups recurring structured questions and terms in bookmark labels within the project. Default ten leads. | No |
-| `tailor chats` | Lists archive IDs, project paths, sources and session IDs across projects | No |
+| `tailor chats` | Lists archive IDs, project paths, sources and session IDs across projects. `--project` restricts output to local chat IDs, counts and latest known times | No |
 | `tailor forget CHAT` | Looks up a global archive ID. Add `--apply` to remove its archive copy and dependent data. | No |
 | `tailor bookmark KIND OBSERVATION` | Legacy manual Codex pointer to a rollout prefix. No chat import or vector job. | No |
 | `tailor pending`, `tailor dismissed` | Global local bookmark lists. Ratings affect priority and visibility. | No |

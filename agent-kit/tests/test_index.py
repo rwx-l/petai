@@ -6,12 +6,134 @@ In-memory databases isolate projects. The separate benchmark exercises MiniLM at
 import json
 import os
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
 
-from tailor import archive, automatic, bookmarks, index, memory, search
+from tailor import archive, automatic, bookmarks, cli, index, memory, search, semantic
+from tailor.recognition import Occasion
 from tailor.review import Row
+
+
+def test_project_chats(
+    rollout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Reviewers can count coverage without exposing other projects or chat text.
+
+    Why: several bookmarks can describe one edit and some chats have none.
+    How: store two marks on one record alongside a silent chat and a foreign copy.
+    Covers: CLI scope, mark and record counts, missing dates and hidden content.
+    Not covered: deciding whether two choices have a common cause.
+    """
+    monkeypatch.setenv("HOME", str(rollout.parent))
+    root = str(Path.cwd())
+    rows: list[Row] = [{"event": "edit", "text": "+size = 10"}]
+    with bookmarks.storage() as db:
+        for project, session in [(root, "marked"), (root, "silent"), ("other", "foreign")]:
+            archive.append(db, project, "codex", session, rows, history=True)
+            db.commit()
+
+        # The name and the value share one boundary.
+        job = db.execute(
+            "SELECT *,id AS chat,'2026' AS created FROM chats WHERE session='marked'"
+        ).fetchone()
+        for start, end, label in [(1, 5, "Name"), (8, 10, "Value")]:
+            automatic.store_mark(db, job, Occasion("decision", 1, start, end, 0, label), {}, 0)
+        silent = db.execute("SELECT id FROM chats WHERE session='silent'").fetchone()[0]
+
+    # Exact output excludes paths, labels, raw sessions and the foreign chat.
+    monkeypatch.setattr(sys, "argv", ["tailor", "chats", "--project"])
+    assert cli.main() == 0
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [
+        {"chat": job["chat"], "records": 1, "bookmarks": 2, "marked_records": 1, "latest": None},
+        {"chat": silent, "records": 1, "bookmarks": 0, "marked_records": 0, "latest": None},
+    ]
+
+
+def test_distinct_chats() -> None:
+    """A repetitive chat cannot crowd another chat out of a diverse search.
+
+    Why: a review needs independent examples, including older ones.
+    How: repeat one term in a newer log, then request two literal matches.
+    Covers: unchanged default ranking, best record per chat, project and role filters.
+    Not covered: finding matches outside the semantic shortlist.
+    """
+    with sqlite3.connect(":memory:") as db:
+        db.row_factory = sqlite3.Row
+        archive.initialise_archive(db)
+        example: Row = {"event": "user", "text": "Review totals"}
+        for project, session, count in [("p", "one", 1), ("p", "log", 12), ("q", "other", 2)]:
+            archive.append(db, project, "codex", session, [example] * count, history=True)
+            db.commit()
+
+        hits = search.find(db, "p", "totals", mode="exact", limit=2)
+        assert [(r["session"], r["n"]) for r in hits] == [("log", 12), ("log", 11)]
+        diverse = search.find(db, "p", "totals", mode="exact", limit=2, distinct_chats=True)
+        assert [(r["session"], r["n"]) for r in diverse] == [("log", 12), ("one", 1)]
+        assert (
+            search.find(db, "p", "totals", mode="lexical", event="edit", distinct_chats=True) == []
+        )
+
+
+def test_repeated_log() -> None:
+    """A chat survey can reach beyond a full word shortlist.
+
+    Why: a deployment log can repeat an exact query more than 128 times.
+    How: insert a short repeated log and one longer relevant user request.
+    Covers: the first distinct chat beyond the cutoff and unchanged regular search.
+    Not covered: embedding quality, measured separately by the review benchmark.
+    """
+    with sqlite3.connect(":memory:") as db:
+        db.row_factory = sqlite3.Row
+        archive.initialise_archive(db)
+        rows: list[Row] = [{"event": "assistant", "text": "deployment"}] * 150
+        archive.append(db, "p", "codex", "log", rows, history=True)
+        db.commit()
+        request: Row = {"event": "user", "text": "Confirm staging deployment first."}
+        archive.append(db, "p", "codex", "task", [request], history=True)
+        db.commit()
+        hits = search.find(db, "p", "deployment", mode="lexical", limit=2)
+        assert [h["session"] for h in hits] == ["log", "log"]
+        broad = search.find(db, "p", "deployment", mode="lexical", limit=2, distinct_chats=True)
+        assert [h["session"] for h in broad] == ["log", "task"]
+
+
+def test_vector_fallback() -> None:
+    """A full binary shortlist can hide the only eligible user message.
+
+    Why: ranking after the role filter must still respect the project and date.
+    How: use 96 identical vectors and three less similar user messages.
+    Covers: recovery of the dated project answer with no foreign or old additions.
+    Not covered: live encoder quality or the cost of a large scan.
+    """
+    with sqlite3.connect(":memory:") as db:
+        db.row_factory = sqlite3.Row
+        archive.initialise_archive(db)
+        query = semantic.VECTOR.pack(*([1.0] * 384))
+        weaker = semantic.VECTOR.pack(-1.0, *([1.0] * 383))
+        for session, project, event, year in [
+            ("log", "p", "assistant", 2026),
+            ("old", "p", "user", 2024),
+            ("answer", "p", "user", 2026),
+            ("other", "q", "user", 2026),
+        ]:
+            row: Row = {"event": event, "text": session, "at": f"{year}-01-01T12:00:00Z"}
+            count = 96 if session == "log" else 1
+            archive.append(db, project, "codex", session, [row] * count, history=True)
+            db.commit()
+            ids = [p["id"] for p in index.pending(db, project, None)]
+            index.save(db, project, ids, [query if session == "log" else weaker] * count)
+
+        # Only the current answer qualifies for addition to the original shortlist.
+        ordinary = search.neighbors(db, search.Scope("p"), query)
+        scope = search.Scope("p", since="2025", event="user", chat_limit=2)
+        extended = search.neighbors(db, scope, query)
+        assert len(ordinary) == 96
+        target = db.execute(
+            "SELECT id FROM passages JOIN records USING(chat,n) WHERE text='answer'"
+        ).fetchone()[0]
+        assert extended.keys() - ordinary.keys() == {target}
 
 
 def test_reference() -> None:

@@ -113,6 +113,8 @@ without bookmarks. The archive keeps the original filtered records.
 ```sh
 tailor import-history
 tailor index
+tailor chats --project
+tailor recall 'export timezone' --distinct-chats
 tailor recall 'Which timezone applies to exports?' --event user
 tailor recall 'Why was SQLite chosen?'
 tailor recall 'What happened during T008?'
@@ -127,6 +129,12 @@ tailor evidence "$chat" --end 12
   [local encoder](integrations/encoder/README.md). No provider request
   is needed for either step. Rerun after a failed batch. Preview a
   project rebuild with `tailor index --rebuild`, then add `--apply`.
+- `chats --project` lists archived chats in this checkout, including
+  unmarked chats, without message text. Each line gives the chat ID,
+  number of records, archived bookmark count, number of records with
+  bookmarks and latest known source time. Counts include resolved and
+  dismissed bookmarks. Several choices may share one record.
+  Plain `chats` lists paths and session IDs across projects.
 - `recall` defaults to ten ranked candidates. Set `--limit` to change
   that. Use `--mode lexical` for word matches, `--mode semantic` for
   MiniLM or `--mode exact` for a case-sensitive literal containing a
@@ -135,6 +143,11 @@ tailor evidence "$chat" --end 12
   can fall back to words. Use UTC dates, inclusive start and exclusive
   end. Undated records cannot match a date bound. Bounds filter the
   hit. Surrounding evidence can fall outside them.
+- Use `--distinct-chats` to keep one match per chat in each result list.
+  When repeated passages fill the shortlist, this option can scan more
+  word matches and all eligible project vectors. It can take longer.
+  Use ordinary recall to find several relevant records within a chat.
+  Follow known bookmark IDs with `open` to verify their original boundaries.
 - Each match gives a chat ID, one-based record, zero-based character
   range with exclusive end, surrounding records and linked bookmarks.
   A ranked range identifies a passage. Exact mode locates the literal.

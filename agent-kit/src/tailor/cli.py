@@ -45,6 +45,7 @@ def local(args: argparse.Namespace) -> None:
                             args.since,
                             args.until,
                             args.event,
+                            distinct_chats=args.distinct_chats,
                         )
                     )
                 )
@@ -83,6 +84,9 @@ def index_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     recall.add_argument("--until", type=memory.date, help="UTC date YYYY-MM-DD exclusive.")
     recall.add_argument("--event", choices=("user", "assistant", "edit", "question"))
     recall.add_argument("--limit", type=positive, default=10)
+    recall.add_argument(
+        "--distinct-chats", action="store_true", help="Keep the first ranked match per chat."
+    )
     evidence = commands.add_parser("evidence", help="Verify and read a project conversation.")
     evidence.add_argument("chat")
     evidence.add_argument("--end", type=positive, help="Last record, inclusive.")
@@ -107,7 +111,12 @@ def manage(args: argparse.Namespace) -> None:
         case "import-history":
             print(hosts.import_history())
         case "chats":
-            sys.stdout.write(automatic.chats())
+            if args.project:
+                with bookmarks.storage() as db:
+                    for row in memory.inventory(db, str(project_root())):
+                        print(json.dumps(dict(row)))
+            else:
+                sys.stdout.write(automatic.chats())
         case "forget":
             print(automatic.forget(args.id, apply=args.apply))
 
@@ -173,7 +182,10 @@ def main() -> int:
     )
     retry.add_argument("--apply", action="store_true", help="Retry using ChatGPT account usage.")
     commands.add_parser("import-history", help="Import this project's saved chats locally.")
-    commands.add_parser("chats", help="List archived conversation IDs.")
+    chats = commands.add_parser("chats", help="List archived conversation IDs.")
+    chats.add_argument(
+        "--project", action="store_true", help="Summarise this project's chats and bookmarks."
+    )
     forget = commands.add_parser(
         "forget", help="Preview removal of one Tailor chat and its bookmarks."
     )

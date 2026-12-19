@@ -22,6 +22,23 @@ CAUTION = (
 )
 
 
+def inventory(db: sqlite3.Connection, project: str) -> sqlite3.Cursor:
+    """Count bookmark positions separately so dense edits do not inflate coverage."""
+    return db.execute(
+        """WITH marks AS (
+            SELECT path,count(*) AS total,count(DISTINCT end) AS positions
+            FROM bookmarks WHERE project=? GROUP BY path
+        )
+        SELECT c.id AS chat,
+            (SELECT count(*) FROM records WHERE chat=c.id) AS records,
+            coalesce(m.total,0) AS bookmarks, coalesce(m.positions,0) AS marked_records,
+            (SELECT max(at) FROM times WHERE chat=c.id) AS latest
+        FROM chats c LEFT JOIN marks m ON m.path='archive:'||c.id
+        WHERE c.project=? ORDER BY latest DESC,c.id""",
+        (project, project),
+    )
+
+
 def describe(db: sqlite3.Connection, project: str, hit: sqlite3.Row) -> Row:
     chat = hit["chat"]
     context = [dict(row) for row in search.context(db, project, hit)]
@@ -138,10 +155,23 @@ def recall(
     since: str | None = None,
     until: str | None = None,
     event: str | None = None,
+    *,
+    distinct_chats: bool = False,
 ) -> Row:
-    hits = search.find(
-        db, project, query, mode=mode, since=since, until=until, event=event, limit=limit
-    )
+    def lookup(text: str) -> list[sqlite3.Row]:
+        return search.find(
+            db,
+            project,
+            text,
+            mode=mode,
+            since=since,
+            until=until,
+            event=event,
+            limit=limit,
+            distinct_chats=distinct_chats,
+        )
+
+    hits = lookup(query)
     related = []
     # Expand an explicit ticket through its discussion. Keep inferred links distinct.
     ticket = re.search(r"\bt[0-9]{3,}\b", query, re.IGNORECASE)
@@ -150,9 +180,7 @@ def recall(
         if seeds:
             seed = seeds[0]
             topic = " ".join(r["text"][:200] for r in search.context(db, project, seed))
-            expanded = search.find(
-                db, project, topic, mode=mode, since=since, until=until, event=event, limit=limit
-            )
+            expanded = lookup(topic)
             related = [
                 describe(db, project, r)
                 for r in expanded

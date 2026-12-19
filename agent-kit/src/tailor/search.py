@@ -4,7 +4,6 @@ import json
 import re
 import sqlite3
 import subprocess
-from collections.abc import Iterable
 from dataclasses import dataclass
 
 from tailor import ReviewError, index, semantic
@@ -20,6 +19,7 @@ class Scope:
     before: int | None = None
     event: str | None = None
     minimum: float = 0.32
+    chat_limit: int = 0
 
     def parameters(self) -> dict[str, object]:
         return dict[str, object](vars(self))
@@ -42,7 +42,10 @@ WHERE = """
 """
 
 
-def exact(db: sqlite3.Connection, scope: Scope, query: str, limit: int) -> list[sqlite3.Row]:
+RESTRICT = " AND p.id IN (SELECT value FROM json_each(:ids))"
+
+
+def exact(db: sqlite3.Connection, scope: Scope, query: str) -> sqlite3.Cursor:
     terms = re.findall(r"\w+", query)
     if not terms:
         message = "An exact reference needs a word or identifier."
@@ -50,7 +53,7 @@ def exact(db: sqlite3.Connection, scope: Scope, query: str, limit: int) -> list[
     # Match a whole token in the index, then check case and punctuation against the record.
     outer = """SELECT chat,n,instr(text,:query)-1 AS start,instr(text,:query)-1+length(:query) AS stop,
            at,event,text,digest,source,session,question,prompt,seq,id FROM ("""
-    cursor = db.execute(
+    return db.execute(
         outer
         + SELECT
         + " JOIN words ON words.rowid=p.id "
@@ -62,8 +65,6 @@ def exact(db: sqlite3.Connection, scope: Scope, query: str, limit: int) -> list[
             "match": 'body:"' + max(terms, key=len) + '"',
         },
     )
-    # Stop the posting scan as soon as the requested number of distinct records is known.
-    return distinct(cursor, limit)
 
 
 def lexical(db: sqlite3.Connection, scope: Scope, query: str) -> list[int]:
@@ -108,15 +109,43 @@ def lexical(db: sqlite3.Connection, scope: Scope, query: str) -> list[int]:
         SELECT
         + " JOIN words ON words.rowid=p.id "
         + WHERE
-        + " AND words MATCH :match ORDER BY rank LIMIT 128",
+        + " AND words MATCH :match ORDER BY rank"
+        + ("" if scope.chat_limit else " LIMIT 128"),
         {**scope.parameters(), "match": match},
     )
-    return [r["id"] for r in hits]
+    if not scope.chat_limit:
+        return [r["id"] for r in hits]
+    # Retain the usual ranking pool, then admit only missing chats.
+    ids: list[int] = []
+    seen = set()
+    for hit in hits:
+        if len(ids) < 128 or hit["chat"] not in seen:
+            ids.append(hit["id"])
+            seen.add(hit["chat"])
+        if len(ids) >= 128 and len(seen) >= scope.chat_limit:
+            break
+    return ids
+
+
+def best_per_chat(db: sqlite3.Connection, scope: Scope, vector: bytes) -> dict[int, float | None]:
+    """Recover chats excluded before reranking by a repetitive binary shortlist."""
+    eligible = """WITH eligible AS (
+            SELECT p.id,p.chat,1-vec_distance_cosine(m.vector,:vector) AS score
+            FROM passages p JOIN minilm m ON m.id=p.id
+            JOIN chats c ON c.id=p.chat JOIN records r ON r.chat=p.chat AND r.n=p.n
+        """
+    ranked = """
+        ), ranked AS (
+            SELECT id,score,row_number() OVER (PARTITION BY chat ORDER BY score DESC,id) AS pos
+            FROM eligible
+        )
+        SELECT id,score FROM ranked WHERE pos=1 ORDER BY score DESC,id LIMIT :chat_limit"""
+    return dict(db.execute(eligible + WHERE + ranked, {**scope.parameters(), "vector": vector}))
 
 
 def neighbors(db: sqlite3.Connection, scope: Scope, vector: bytes) -> dict[int, float | None]:
     # Binary screening is approximate. Rerank the shortlist with unquantized MiniLM scores.
-    return dict(
+    scores: dict[int, float | None] = dict(
         db.execute(
             """
         SELECT m.id,1-vec_distance_cosine(m.vector,:vector) FROM signs s
@@ -126,6 +155,14 @@ def neighbors(db: sqlite3.Connection, scope: Scope, vector: bytes) -> dict[int, 
             {"vector": vector, "project": scope.project},
         )
     )
+    if scope.chat_limit and len(scores) == 96:
+        eligible = db.execute(
+            SELECT + WHERE + RESTRICT,
+            {**scope.parameters(), "ids": json.dumps(list(scores))},
+        )
+        if len({row["chat"] for row in eligible}) < scope.chat_limit:
+            scores.update(best_per_chat(db, scope, vector))
+    return scores
 
 
 def similarity(
@@ -192,8 +229,7 @@ def candidates(
     if not scores:
         return []
     ordered = sorted(scores, key=scores.__getitem__, reverse=True)
-    restrict = " AND p.id IN (SELECT value FROM json_each(:ids))"
-    rows = db.execute(SELECT + WHERE + restrict, {**scope.parameters(), "ids": json.dumps(ordered)})
+    rows = db.execute(SELECT + WHERE + RESTRICT, {**scope.parameters(), "ids": json.dumps(ordered)})
     ranked = sorted(rows, key=lambda r: (scores[r["id"]], r["seq"]), reverse=True)
     # Reserve a slot for the strongest lexical match, even if it has no similar vector.
     if terms:
@@ -213,17 +249,21 @@ def find(
     until: str | None = None,
     event: str | None = None,
     limit: int = 10,
+    distinct_chats: bool = False,
 ) -> list[sqlite3.Row]:
-    scope = Scope(project, since, until, event=event, minimum=0.15 if mode == "preflight" else 0.0)
-    if mode == "exact":
-        return exact(db, scope, query, limit)
-    return distinct(candidates(db, scope, [query], mode=mode), limit)
-
-
-def distinct(rows: Iterable[sqlite3.Row], limit: int) -> list[sqlite3.Row]:
-    results = {}
+    scope = Scope(
+        project,
+        since,
+        until,
+        event=event,
+        minimum=0.15 if mode == "preflight" else 0.0,
+        chat_limit=limit if distinct_chats else 0,
+    )
+    rows = exact(db, scope, query) if mode == "exact" else candidates(db, scope, [query], mode=mode)
+    # Stop the literal scan as soon as enough distinct results have been found.
+    results: dict[tuple[str, int | None], sqlite3.Row] = {}
     for row in rows:
-        results.setdefault((row["chat"], row["n"]), row)
+        results.setdefault((row["chat"], None if distinct_chats else row["n"]), row)
         if len(results) == limit:
             break
     return list(results.values())
