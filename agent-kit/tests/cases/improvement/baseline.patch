@@ -1,0 +1,52 @@
+--- final
++++ baseline
+@@ -3 +3 @@
+-description: On request, find and review bookmarks or assess which skills to improve or leave alone. Investigate agent choices, assumptions and repeated questions across project history or review a selected exchange, bookmark or transcript.
++description: Find and review bookmarks, investigate agent choices, assumptions and repeated questions across project history, or assess current guidance against this exchange, a bookmark or a selected transcript. Use only on request.
+@@ -53,29 +53,12 @@
+-Work from the checkout under review. Keep a review of one bookmark
+-within its saved boundary unless the user also requests a wider search.
+-
+-1. **Find starting points.** For a project survey, use
+-   `tailor chats --project` to count chats with and without bookmarks.
+-   Use `tailor discover` for repeated structured questions and words in
+-   bookmark labels. It can miss isolated choices and unmarked mistakes.
+-   Check both groups when feasible. If sampling, say what you left out.
+-   If the project list is unavailable, report the coverage gap.
+-2. **Follow the work.** For a specific skill or topic, search for the
+-   task and outcome with `tailor recall "$query" --distinct-chats`.
+-   This keeps one match per chat. Use `tailor recall "$query"` for
+-   multiple records in one chat or on older versions. A skill can be
+-   relevant even if nobody named it. Follow a distinctive identifier
+-   with `tailor recall "$identifier" --mode exact`. If results repeat,
+-   try the user's wording with `tailor recall "$query" --event user`.
+-   Look for comparable work that succeeded.
+-3. **Verify the sequence.** Use `tailor evidence "$chat"` with a chat ID.
+-   Follow bookmark pointers directly. Match each to its record in the
+-   chat instead of searching for the label. Inspect the constraint, choice,
+-   result and later feedback. Trace a delayed correction back to the
+-   decision it challenges. Check for scope changes and withdrawals.
+-   Cite chat IDs and record numbers. Compare dates across chats only
+-   when known. Keep later feedback separate from what was knowable then.
+-4. **Test the explanation.** Count independent incidents separately from
+-   bookmarks on the same edit. Compare failures and successes under
+-   similar conditions. Look for a different explanation such as a tool
+-   failure or a newer rule. An empty search cannot rule out a prior
+-   answer or prove a fix worked.
++Run commands from the project under review. For a known topic, use
++`tailor recall "$query"` to find relevant records, including those in
++chats without bookmarks. To look for patterns across chats, use
++`tailor discover`. It groups repeated structured questions and recurring
++words in bookmark labels.
++
++Use the chat ID from a match or a lead's supporting records with
++`tailor evidence "$chat"`. Check who said what, which task the answer
++covered and whether the user later changed it. Cite the chat ID and
++record numbers. Before claiming a pattern, compare separate occasions
++and look for counterexamples. An empty search cannot rule out a prior
++answer.
+@@ -124,4 +106,0 @@
+-Identify the instruction that would change the outcome. A single serious
+-case can justify a fix. Say what to keep and why. When evidence is
+-incomplete, name the missing check. Rank proposals by impact and strength
+-of evidence.

@@ -18,6 +18,7 @@ running a separate review can consume provider usage.
 | Which choices fit the original job | [Baseline, historical evaluation and latency](#results-on-18-december-2026) |
 | What broke under competition and how alternatives performed | [Controlled experiments](#when-similar-answers-compete) and [per-query results](scope-results.jsonl) |
 | How commands, host events and database triggers interact | [Executable and index lifecycle](triggers.md) |
+| How bookmarks and indexed evidence affect skill reviews | [Review trials and repetitive search results](improvement/README.md) |
 | Which methods have only published evidence and what to test next | [Research appendix](retrieval-research.md) |
 | How to reproduce the experiments | [Commands and scoring](#repeat-the-checks) |
 

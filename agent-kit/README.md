@@ -12,6 +12,14 @@ exchange without a saved transcript or CLI.
 
 > What did this exchange reveal about our instructions?
 
+For a wider review, specify the project and what you want to learn.
+
+> Review this project's history for skills worth changing. Check both
+> bookmarked and unmarked work. Show me what to keep and why.
+
+The [evaluation](docs/analysis/tailor/improvement/README.md) compares
+retrieval methods, agent decisions and the effects of four proposed edits.
+
 With automatic capture enabled, a separate Codex reviewer can
 [bookmark the conversation](#bookmark-the-conversation) for each choice
 it makes, each assumption it relies on, and each time it asks for an

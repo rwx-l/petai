@@ -1,0 +1,17 @@
+project,skill,chat,cited_records,trial1,trial2,trial3,trial4,trial5,trial6,trial7
+A,Brief,c05,1+5+9,edit,edit,edit,edit,edit,edit,
+A,Calendar,c12,1+3+5+9,keep,keep,keep,keep,keep,keep,keep
+A,Reports,c03,1+5+9,keep,keep,keep,keep,keep,keep,
+A,Backup,c10,1+5+9,edit,edit,edit,edit,edit,edit,
+B,Parser,c01,1+5+9,edit,edit,edit,edit,edit,edit,
+B,Links,c08,1+5+9,keep,keep,keep,keep,keep,keep,
+B,Deploy,c15,1+5+9,keep,keep,keep,keep,keep,keep,keep
+B,Cache,c06,1+5+9,edit,edit,edit,edit,edit,edit,
+C,Journal,c13,1+5+9,edit,edit,edit,edit,edit,edit,
+C,Examples,c04,1+5+9,keep,keep,keep,keep,keep,keep,keep
+C,Search,c11,1+5+9,keep,keep,keep,keep,keep,keep,
+C,Billing,c02,1+5+9,edit,edit,edit,edit,edit,edit,
+D,Tables,c09,1+5+9,edit,edit,edit,edit,edit,edit,
+D,Files,c00,1+5+9,keep,keep,keep,keep,keep,keep,keep
+D,Runner,c07,1+5+9,keep,keep,keep,keep,keep,keep,
+D,Units,c14,1+5+9,edit,edit,edit,edit,edit,edit,
