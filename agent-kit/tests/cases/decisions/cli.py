@@ -9,6 +9,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 from time import perf_counter
+from typing import TypedDict
 
 from tailor import semantic
 
@@ -127,7 +128,15 @@ def local(cases: list[Case]) -> dict[str, dict[str, str]]:
     return output
 
 
-def metrics(cases: list[Case], predictions: dict[str, str]) -> dict[str, object]:
+class Metrics(TypedDict):
+    correct: int
+    pairs: int
+    unwarranted_shared: int
+    recall_counts: dict[str, int]
+    matrix: dict[str, Counter[str]]
+
+
+def metrics(cases: list[Case], predictions: dict[str, str]) -> Metrics:
     matrix = {label: Counter[str]() for label in LABELS}
     failures = set()
     unsafe = 0

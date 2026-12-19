@@ -73,3 +73,10 @@ common schema asks only for ID, choice and finding so that it cannot
 supply any missing scope criteria. Inspect all split and create findings
 against the scope criteria above. Keep the shared-exception check and
 the quality of evidence citations as separate diagnostics.
+
+### Execution amendment
+
+After three usage-limit rejections with no answers, the user approved
+33 attempts to complete the original 30 batches. Retry only missing
+batches with the same prompts. Retain the rejected attempts separately.
+Keep every threshold, expected decision and scoring rule unchanged.

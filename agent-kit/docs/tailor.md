@@ -298,6 +298,10 @@ the question. For example, a single transcript may omit a relevant skill.
 A review or bookmark resolution leaves the skills unchanged. Creation
 and edits require your explicit approval.
 
+[See how the five recommendations were tested](analysis/tailor/decisions/README.md),
+including a case where an episode needs a local sign-off and the
+publishing instructions also conflict.
+
 If you previously installed `kitted-skill-improvement`, retire that copy
 so its automatic review instructions no longer run.
 

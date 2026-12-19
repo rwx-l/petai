@@ -12,6 +12,9 @@ conversations. The new optional search found 16/16. **The two skill
 workflows tied on review decisions.** The trial does not establish that
 the longer instructions produce better judgement.
 
+This trial scored keep versus edit. The [five-way comparison](../decisions/README.md)
+separates modification, splitting, creation and local instructions.
+
 ## What counted as success
 
 The user selected both finding worthwhile changes and avoiding
@@ -291,10 +294,13 @@ prompts with the replay command and fixture above. Keep the answer key
 outside the reviewer context. For runs 1–4 omit noise. For 5–7 use 12.
 The four restricted IDs in order are bc12, bc15, bc04 and bc00.
 Only explicitly authorised live trials should invoke another model.
-To reconstruct the two earlier skill texts from this revision, send
-the patch output to a new file outside the installed skill directory.
+The skill has changed since this trial. Reconstruct the two earlier
+versions from the [tested revision](https://github.com/rwx-l/petai/blob/97727b8/agent-kit/skills/kitted-tailor/SKILL.md)
+in a fresh directory outside the installed skill directory.
 
 ```sh
-patch -s -o - skills/kitted-tailor/SKILL.md < tests/cases/improvement/baseline.patch
-patch -s -o - skills/kitted-tailor/SKILL.md < tests/cases/improvement/candidate.patch
+work=$(mktemp -d)
+git show 97727b8:agent-kit/skills/kitted-tailor/SKILL.md > "$work/final.md"
+patch -s -o "$work/baseline.md" "$work/final.md" < tests/cases/improvement/baseline.patch
+patch -s -o "$work/candidate.md" "$work/final.md" < tests/cases/improvement/candidate.patch
 ```
