@@ -1,10 +1,10 @@
 # Petai workbench
 
 Petai runs text chats in a Linux terminal and saves them for later review.
-[Tailor](../agent-kit/README.md#tailor) helps you check what happened in
+[Tailor](../agent-kit/docs/tailor.md) helps you check what happened in
 a conversation and decide whether an agent’s instructions need work.
 
-**Learning Tailor?** Start with the [six-message example](../agent-kit/README.md#read-one-exchange).
+**Learning Tailor?** Start with the [six-message example](../agent-kit/docs/tailor.md#read-one-exchange).
 You can preview a transcript and search saved history without signing in
 to Claude. Petai uses Claude for live chat and for reviews you explicitly
 send with `--send`.
@@ -196,7 +196,7 @@ again when resuming to send the current version.
 
 ## What Tailor does during saved chats
 
-[Automatic capture](../agent-kit/README.md#bookmark-the-conversation)
+[Automatic capture](../agent-kit/docs/tailor.md#bookmark-the-conversation)
 is off by default. In Petai one switch enables two separate actions.
 
 | When | What happens |
@@ -211,7 +211,7 @@ to see the conversation through the marked record. A bookmark ID is
 different from a Petai history ID.
 
 Use `--temp` for one chat or `uv run tailor auto disable` to stop both
-actions across connected hosts. Tailor keeps [its own local copy](../agent-kit/README.md#retention-and-limits)
+actions across connected hosts. Tailor keeps [its own local copy](../agent-kit/docs/tailor.md#retention-and-limits)
 even if you delete the Petai file. Run `uv run tailor chats` for archive IDs.
 
 ## Development

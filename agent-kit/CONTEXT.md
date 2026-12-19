@@ -1,6 +1,6 @@
 # Tailor glossary
 
-[Developer guide](docs/ARCHITECTURE.md) · [Practice lab](docs/learnings/repeated-results.md) · [Command reference](README.md#tailor)
+[Developer guide](docs/ARCHITECTURE.md) · [Practice lab](docs/learnings/repeated-results.md) · [Command reference](docs/tailor.md)
 
 ## Conversations and evidence
 

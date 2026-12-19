@@ -160,7 +160,7 @@ sequences of actions and observations. Its authors also propose following
 causal links. For Tailor, try linking a constraint, a rejected alternative
 and an edit across chats. Score whether a reviewer can reconstruct the
 reason. A shared symbol or nearby timestamp is only a lead. Tailor
-[excludes raw terminal output](../../../README.md#retention-and-limits),
+[excludes raw terminal output](../../tailor.md#retention-and-limits),
 so some causes will lack admissible evidence.
 
 ## Decide what to try next

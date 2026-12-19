@@ -7,7 +7,7 @@ A **chat** is a conversation in Tailor's private archive. A
 Many records have no bookmark. They are still searchable.
 
 The [algorithm comparison](index.md) explains the choices and reports
-the misses. [Installation](../../../README.md#bookmark-the-conversation)
+the misses. [Installation](../../tailor.md#bookmark-the-conversation)
 covers host settings. This guide traces the installed implementation
 from [CLI dispatch](../../../src/tailor/cli.py) through the database.
 The grouping experiments in the comparison only run in the benchmark.
