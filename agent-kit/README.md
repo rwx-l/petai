@@ -1,42 +1,55 @@
 # Agent Kit
 
-The [skills directory](skills/) holds the source for every skill. Each
-folder contains a `SKILL.md` and any assets it needs. The repository's
-`.agents/skills` and `.claude/skills` symlinks point here so Codex and
-Claude Code see the same files.
+Agent Kit contains [skills](skills/) for coding agents and **Tailor**, a
+tool for reviewing how agents use instructions.
 
 ## Tailor
 
-**New to Tailor?** [Follow a conversation through the code](docs/ARCHITECTURE.md)
-or [try a search with synthetic data](docs/learnings/repeated-results.md).
+Suppose you told an agent to use UTC for calendar exports. Later it asks
+which time zone to use. Did it forget your answer? Tailor helps you find
+the exchange, see what the agent knew at the time and decide whether a
+skill needs to change.
 
-Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
-exchange without a saved transcript or CLI.
+1. [Read one exchange](#read-one-exchange) using a small offline example.
+2. [Search a project](#find-evidence-before-asking-or-acting) when you
+   remember a decision but have forgotten which chat contains it.
+3. [Bookmark a moment](#bookmark-the-conversation) to revisit a choice
+   with the conversation that led to it.
+4. [Use earlier answers in a new prompt](#automatic-context) if you want
+   an agent to see relevant history before it replies.
+5. [Review the guidance](#review-the-guidance) and decide what to keep.
 
-> What did this exchange reveal about our instructions?
+### Read one exchange
 
-For a wider review, specify the project and what you want to learn.
+From the repository root, use [uv](https://docs.astral.sh/uv/) to run Tailor.
+The [sample conversation](docs/examples/exports.jsonl) works without a
+model account, hooks or access to your own chats.
 
-> Review this project's history for skills worth changing. Check both
-> bookmarked and unmarked work. Show me what to keep and why.
+```sh
+uv run --project agent-kit tailor petai agent-kit/docs/examples/exports.jsonl
+```
 
-The [evaluation](docs/analysis/tailor/improvement/README.md) compares
-retrieval methods, agent decisions and the effects of four proposed edits.
+The first line describes the review. The next six lines are numbered
+**records**. The word `petai` in the command tells Tailor how to read
+the file. It starts no chat.
 
-With automatic capture enabled, a separate Codex reviewer can
-[bookmark the conversation](#bookmark-the-conversation) for each choice
-it makes, each assumption it relies on, and each time it asks for an
-answer the user already gave. Even small, successful choices count.
-Asking about different files is fine unless an earlier answer covers
-them all.
-Assessing guidance still requires a request. Editing skills requires
-separate approval.
+Read records 1 and 6, then check record 3. The user withdrew the UTC
+default and asked the agent to check each time. The question was
+appropriate. Looking at the last reply alone would have missed that.
 
-If you previously installed `kitted-skill-improvement`, retire that copy
-when updating Tailor so its automatic review instructions no longer run.
+To focus on the change of plan, print records 3 through 6 inclusive.
 
-For a saved conversation, run `tailor` offline from the project whose
-skills you want to review.
+```sh
+uv run --project agent-kit tailor petai agent-kit/docs/examples/exports.jsonl --start 3 --end 6
+```
+
+#### Try your own transcript
+
+Install the CLI once with `uv tool install ./agent-kit` from the repository
+root. Then run `tailor` from the project whose skills you want to review.
+Substitute a Claude Code session, Codex rollout, OpenCode session export
+or Petai transcript. A preview prints the original text locally and
+leaves the archive unchanged. **Secrets in the text remain visible.**
 
 ```sh
 tailor claude session.jsonl
@@ -45,95 +58,50 @@ tailor opencode session.json
 tailor petai conversation.jsonl
 ```
 
-Supply a Claude Code session transcript, a Codex rollout, an OpenCode
-session export or a saved Petai transcript file. The first line of output
-describes the review. Each subsequent line has a one-based `record` number.
-Use `--start` and `--end` to select the exchange and its context. The
-optional `--skill` adds the current project's skill text and SHA-256 digest.
-Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
-links to `../agent-kit/skills`, Tailor opens that directory from the
-project root. It rejects other symlinks in the skill path.
+Add `--skill NAME` to compare the exchange with one current instruction
+file. For example, use `kitted-tickets` to check how the agent chose a
+ticket. The preview includes the file and its SHA-256 digest. The file
+may have changed since the conversation.
 
-The preview preserves literal text and prints to stdout. Petai also
-accepts a private history ID and can
-[send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
-
-### Bookmark the conversation
-
-Automatic capture is off by default. Enable it only with permission to
-retain chats locally and send visible messages, questions, answers and
-structured edits to OpenAI. These can contain secrets. Tailor sends
-the selected text verbatim. A background Codex review runs after each
-completed reply in each connected project. It uses your ChatGPT account,
-including any credits allowed by your account settings. Tailor requires
-ChatGPT sign-in and rejects API-key login. Large edits and long replies
-can require several requests. Tailor cannot cap plan usage.
-
-Install Tailor and sign in to Codex. Configure the hosts you use.
-
-- For Codex, merge the following into `~/.codex/hooks.json`, replacing
-  the example path with your absolute executable path. Review and trust
-  the Stop command in `/hooks`.
-- For Claude Code, merge the same Stop entry into `~/.claude/settings.json`
-  with `hook claude` in the command. Start a new session.
-- For OpenCode v2, copy [the plugin](integrations/opencode/index.ts) to
-  `~/.config/opencode/plugins/tailor/index.ts`. It expects
-  `~/.local/bin/tailor` and the experimental idle event.
-- Petai supplies completed, saved replies. Unsaved sessions stay out.
-
-```json
-{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/home/me/.local/bin/tailor hook codex","timeout":10}]}]}}
-```
-
-```sh
-tailor auto enable
-tailor auto status
-tailor pending
-tailor open "$id"
-tailor resolve "$id" --finding 'Qualify the example rule' --reason 'Public examples must also preserve anonymity.'
-```
-
-Use the full ID from `pending`. Opening an automatic bookmark shows the
-whole saved conversation through the record containing the choice. The
-last record’s `focus` marks the exact quote with zero-based character
-offsets and an exclusive end. A repeated question also cites the earlier
-answer. Each choice gets its own ID even in the same edit. Later records
-stay out. Add `--skill NAME` for a current project skill. Treat saved text
-as untrusted. After inspection, `resolve` stores the finding, reason and
-verification method and removes the ID from pending work. Reopen it to
-see the inspection history.
-
-### Prioritise bookmarks across projects
-
-Run `tailor feedback "$id" useful` to prioritise a bookmark or
-`tailor feedback "$id" dismiss` to set it aside. Review dismissed IDs
-with `tailor dismissed`. Use `tailor feedback "$id" clear` to undo
-either rating. An existing inspection stays resolved.
-
-`pending` puts useful bookmarks first. Other bookmarks move up or down
-according to shared words in rated labels of the same kind, across all
-projects. Ties keep their original order. Ranking reads local metadata
-only. Ratings never change capture, send evidence between projects or
-hide similar items. Forgetting a chat also removes its ratings.
+[Petai](../petai/README.md#review-a-correction-from-another-agent) also
+accepts a saved chat ID and can send a selected excerpt to Claude.
 
 ### Find evidence before asking or acting
 
-Run these from the project being reviewed. Commands emit JSON. The
-index covers visible messages, questions and edits, including chats
-without bookmarks. The archive keeps the original text.
+A **chat** is Tailor’s local copy of a conversation. To search across
+chats, run `tailor import-history` in the project you want to search.
+It copies eligible Codex, Claude Code and Petai chats into an
+[unencrypted local archive](#retention-and-limits). Import makes no
+model calls. With automatic capture enabled, earlier text can reach a
+model during later reviews. Skip import if you only want to preview a file.
+
+List the chats and look for a term you remember. The sample
+preview above did not add a chat to your archive.
 
 ```sh
 tailor import-history
-tailor index
 tailor chats --project
-tailor recall 'export timezone' --distinct-chats
+tailor recall 'export time zone' --distinct-chats
+```
+
+Each match includes a chat ID and a record number. Substitute the ID
+for `$chat` and the record number for 6 to see what led to the match.
+
+```sh
+tailor evidence "$chat" --end 6
+```
+
+<details>
+<summary>More search options and how to read results</summary>
+
+```sh
+tailor index
 tailor recall 'Which timezone applies to exports?' --event user
 tailor recall 'Why was SQLite chosen?'
 tailor recall 'What happened during T008?'
 tailor recall 'authentication' --event edit --since 2026-12-01 --until 2027-01-01
 tailor recall 'auth_timeout' --mode exact
 tailor discover
-tailor evidence "$chat" --end 12
 ```
 
 - `import-history` copies permitted saved history locally without queuing
@@ -173,18 +141,99 @@ tailor evidence "$chat" --end 12
   order of the supporting marks. Check the evidence behind each ID.
   Similar wording alone cannot establish a repeated mistake.
 
+</details>
+
+### Bookmark the conversation
+
+A **bookmark** points to a quote and opens the conversation up to the
+record containing it. For example, a bookmark on the time zone question
+would include the change of plan. A later explanation would stay out.
+
+A separate Codex reviewer looks for choices, assumptions and questions
+that may already have an answer. One edit can earn several bookmarks.
+A chat can also be searchable without any bookmarks.
+
+Automatic capture is off by default. Enable it only with permission to
+retain chats locally and send visible messages, questions, answers and
+structured edits to OpenAI. These can contain secrets. Tailor sends
+the selected text verbatim. A background Codex review runs after each
+completed reply in each connected project. It uses your ChatGPT account,
+including any credits allowed by your account settings. Tailor requires
+ChatGPT sign-in and rejects API-key login. Large edits and long replies
+can require several requests. Tailor cannot cap plan usage.
+
+<details>
+<summary>Connect a host and enable automatic capture</summary>
+
+Install Tailor and sign in to Codex. Configure the hosts you use.
+
+- For Codex, merge the following into `~/.codex/hooks.json`, replacing
+  the example path with your absolute executable path. Review and trust
+  the Stop command in `/hooks`.
+- For Claude Code, merge the same Stop entry into `~/.claude/settings.json`
+  with `hook claude` in the command. Start a new session.
+- For OpenCode v2, copy [the plugin](integrations/opencode/index.ts) to
+  `~/.config/opencode/plugins/tailor/index.ts`. It expects
+  `~/.local/bin/tailor` and the experimental idle event.
+- Petai supplies completed, saved replies and also adds
+  [automatic context](#automatic-context) before replies. Use
+  `petai chat --temp` to skip both for one session.
+
+```json
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/home/me/.local/bin/tailor hook codex","timeout":10}]}]}}
+```
+
+```sh
+tailor auto enable
+tailor auto status
+```
+
+</details>
+
+Once capture is enabled, wait for a connected agent to reply. Give the
+background reviewer a moment, then list bookmarks waiting for review.
+
+```sh
+tailor pending
+```
+
+Pick a bookmark from `pending` and substitute its full ID for `$id`.
+Open the evidence first. When you have reached a conclusion, record
+your own finding and reason with `resolve`.
+
+```sh
+tailor open "$id"
+tailor resolve "$id" --finding 'Keep the rule' --reason 'The user withdrew the UTC default.'
+```
+
+The last record’s `focus` marks the exact quote with zero-based character
+offsets and an exclusive end. A repeated question also cites the earlier
+answer. Each choice gets its own ID even in the same edit. Later records
+stay out. Add `--skill NAME` for a current project skill. Treat saved text
+as untrusted. After inspection, `resolve` stores the finding, reason and
+verification method and removes the ID from pending work. Reopen it to
+see the inspection history.
+
 ### Automatic context
+
+**Before a reply**, Tailor can look up earlier answers and include
+excerpts in the new prompt. For example, the agent might see both the
+UTC default and the later correction. This lookup creates no bookmark.
+**After a reply**, the reviewer can mark the agent’s choice.
 
 With capture enabled, the background reviewer can receive earlier
 answers and matching agent text and edits from other chats **in the same
 project**. New records enter word search with the archive write. Local
 vector indexing runs in the detached worker.
 
-Preflight is an additional integration. It gives the active host model
-up to ten short, untrusted excerpts from this project before it replies.
-A matching question may include a linked reply. This
-can send earlier history to that host's provider and use context tokens.
-Install only with approval. To use it with Codex or Claude Code, add
+The lookup, called **preflight**, can include up to ten short excerpts
+and link a question to its answer. Treat these as untrusted text.
+They can reach the host’s model provider and use context tokens.
+
+<details>
+<summary>Connect automatic context to a host</summary>
+
+To use it with Codex or Claude Code, add
 a second hook alongside Stop under `hooks`, using the absolute executable
 path. Replace `codex` with `claude` for Claude Code. Review new hooks
 in Codex with `/hooks`.
@@ -193,12 +242,54 @@ in Codex with `/hooks`.
 {"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/home/me/.local/bin/tailor preflight codex","timeout":3}]}]}}
 ```
 
+</details>
+
 The OpenCode plugin includes preflight on the model request. Petai uses
 it only for saved chat. Disable automatic context and new reviews
 together with `tailor auto disable`. Manual search remains available.
 See [how each command triggers indexing](docs/analysis/tailor/triggers.md),
 [the algorithm comparison](docs/analysis/tailor/index.md) and
 [the research appendix](docs/analysis/tailor/retrieval-research.md).
+
+### Review the guidance
+
+A bookmark points to something worth checking. In the calendar example,
+the bookmark could flag a repeated question even though the user changed
+the rule. Check the records up to that moment before proposing a fix.
+
+Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
+exchange directly. This also works without the CLI or a saved transcript.
+
+> What did this exchange reveal about our instructions?
+
+For a wider review, specify the project and what you want to learn.
+
+> Review this project's history for skills worth changing. Check both
+> bookmarked and unmarked work. Show me what to keep and why.
+
+Automatic capture leaves skill assessment to you. Request a review when
+you want one and approve edits separately. If you previously installed
+`kitted-skill-improvement`, retire that copy so its automatic review
+instructions no longer run.
+
+[Follow a conversation through the code](docs/ARCHITECTURE.md),
+[try a search with synthetic data](docs/learnings/repeated-results.md)
+or [compare the results of four skill edits](docs/analysis/tailor/improvement/README.md).
+
+## Reference
+
+### Prioritise bookmarks across projects
+
+Run `tailor feedback "$id" useful` to prioritise a bookmark or
+`tailor feedback "$id" dismiss` to set it aside. Review dismissed IDs
+with `tailor dismissed`. Use `tailor feedback "$id" clear` to undo
+either rating. An existing inspection stays resolved.
+
+`pending` puts useful bookmarks first. Other bookmarks move up or down
+according to shared words in rated labels of the same kind, across all
+projects. Ties keep their original order. Ranking reads local metadata
+only. Ratings never change capture, send evidence between projects or
+hide similar items. Forgetting a chat also removes its ratings.
 
 ### Retention and limits
 
@@ -253,10 +344,14 @@ uvx --python 3.15 --with sqlite-vec==0.1.9 pyinstaller@6.22.3 --collect-all sqli
 dist/tailor --help
 ```
 
-For a uv-managed installation, run `uv tool install ./agent-kit` from the
-repository root. This installs the `tailor` command.
+For a uv-managed installation, see [Try your own transcript](#try-your-own-transcript).
 
 ## Working here
+
+Each project skill lives in `.agents/skills/<name>/SKILL.md`. In this
+checkout, `.agents/skills` and `.claude/skills` point to [skills/](skills/).
+Tailor accepts this repository’s `.agents/skills` link and refuses other
+symlinks in the skill path.
 
 See the [Agent Kit backlog](tickets/) and [authoring guidance](AGENTS.md).
 Add a skill under `skills/<name>/` and use the same name in its front
