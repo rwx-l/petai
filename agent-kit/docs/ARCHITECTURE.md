@@ -1,38 +1,60 @@
 # Tailor architecture
 
-Tailor has two parts. The [review skill](../skills/kitted-tailor/SKILL.md)
-tells a coding agent how to assess its instructions. The optional
-[command-line tool](../src/tailor/cli.py) gives the agent access to
-saved conversations. The agent can review the current exchange using
-the skill alone.
+Tailor helps a coding agent recall earlier conversations and review the
+instructions it followed. The [review skill](../skills/kitted-tailor/SKILL.md)
+guides the agent through a review you request. It works on the current
+exchange by itself. The Tailor Python package adds access to saved
+history, automatic recall and background recognition.
 
 ## 1 Components
 
-The **host** runs the conversation. The **agent** uses the skill when
-you request a review. The **worker** runs separately after a saved
-reply. It flags decisions for inspection. The agent reviews the evidence
-and proposes changes. You decide whether to apply them.
+### Who calls whom
+
+Each arrow points **from the caller to what it invokes**. For example,
+Petai calls the Tailor Python package directly. Codex and Claude Code
+run Tailor commands through hooks. The OpenCode plugin runs the same
+commands. [Section 2](#2-data-flow) shows what those calls return.
 
 ```mermaid
 flowchart TD
-    host["Host application"] -->|Turn events| cli["Tailor CLI"]
-    skill["Review skill"] -->|Instructions| agent["Agent in the host"]
-    agent -->|Request evidence| cli
-    cli -->|Read and write| db[("Local SQLite database")]
-    cli -->|Start for queued work| worker["Background worker"]
-    worker -->|Read records and save bookmarks| db
-    worker -->|Selected evidence| codex["Codex via OpenAI"]
-    codex -->|Quotes and labels| worker
+    hooks["Codex and Claude Code"] -->|Run configured commands| cli["Tailor CLI"]
+    plugin["OpenCode plugin"] -->|Run commands| cli
+    agent["Agent using the review skill"] -->|Request evidence| cli
+    cli -->|Call functions| pkg["Tailor Python package"]
+    petai["Petai"] -->|Call functions directly| pkg
+    pkg -->|Query and update| db[("Local SQLite database")]
+    pkg -->|Start for queued work| worker["Background worker"]
+    worker -->|Query and update| db
+    worker -->|Request recognition| codex["Codex via OpenAI"]
 ```
 
-| Component | Responsibility |
+The two appearances of Codex represent different jobs. Codex can host
+the conversation. The worker can also call Codex to recognise decisions
+in a conversation hosted by Petai, Claude Code or OpenCode.
+
+### Where the work happens
+
+| Name in the diagram | Responsibility |
 | --- | --- |
-| [Host integrations](../src/tailor/hosts.py) | Read saved turns from supported hosts and associate them with the correct project and session. |
-| [Archive](../src/tailor/archive.py) | Match a session to its saved history, append new records and queue eligible replies. |
-| [Index](../src/tailor/index.py) and [search](../src/tailor/search.py) | Make records searchable and rank matching passages. |
-| [Worker](../src/tailor/automatic.py) and [recognition](../src/tailor/recognition.py) | Send selected evidence to Codex, verify returned quotes and save bookmarks. |
-| [Bookmarks](../src/tailor/bookmarks.py) | Open the evidence up to a marked point and store the reviewer's finding and reason. |
-| [Review skill](../skills/kitted-tailor/SKILL.md) | Guide the agent as it compares evidence with current instructions and recommends what to keep or change. |
+| Codex and Claude Code | [Command hooks](tailor.md#bookmark-the-conversation) invoke the CLI before a reply, after it, or both. |
+| OpenCode plugin | [Session hooks](../integrations/opencode/index.ts) translate OpenCode messages into input for the CLI and add retrieved excerpts to the model request. |
+| Agent using the review skill | The [skill](../skills/kitted-tailor/SKILL.md) guides the agent as it compares evidence with current instructions and recommends what to keep or change. |
+| Tailor CLI | [Dispatches commands](../src/tailor/cli.py) to the Python package and returns results to the caller. |
+| Petai | The [prompt handler](../../petai/src/petai/cli.py) looks up context. The [transcript writer](../../petai/src/petai/history.py) reports a completed, saved reply. |
+| Tailor Python package | Matches conversations to projects, archives records, searches evidence and queues eligible replies. |
+| Background worker | [Runs separately](../src/tailor/automatic.py) to select evidence, check returned quotes against the records and save bookmarks. |
+| Local SQLite database | Stores the [archive, search index, queue and bookmarks](#3-storage) shared by the package and worker. |
+| Codex via OpenAI | Returns candidate quotes and labels in response to a [recognition request](../src/tailor/recognition.py). |
+
+### Inside the Tailor Python package
+
+- **To capture a turn**, [host integrations](../src/tailor/hosts.py) identify the
+  project and session. The [archive](../src/tailor/archive.py) appends
+  new records and queues eligible replies.
+- **To recall evidence**, the [index](../src/tailor/index.py) makes records searchable.
+  [Search](../src/tailor/search.py) ranks matching passages.
+- **During a review**, the agent can [open a bookmark](../src/tailor/bookmarks.py)
+  to read through a marked point and save a finding and reason.
 
 Continue with [data flow](#2-data-flow), [storage](#3-storage),
 [search](#4-search) and [skill review](#5-skill-review). Then
@@ -42,46 +64,100 @@ for definitions.
 
 ## 2 Data flow
 
-A hook lets the host call Tailor at a particular point in a conversation.
-With automatic capture enabled and both hooks configured, the host
-calls Tailor twice. The first call reads existing evidence. The second
-saves the completed turn and can start a separate worker process.
+A **turn** starts with a user prompt and includes the agent's work and
+reply. The host runs the conversation. At two points in a turn it can
+call Tailor automatically. A **hook** is the code the host runs when
+one of those events occurs.
+
+The event is a **trigger**. It tells Tailor when to act. Automatic capture
+also **depends on** access to the conversation. For example, a Codex
+`Stop` event identifies a session and a transcript file. Tailor then
+[reads the file](../src/tailor/hosts.py). The event can arrive before
+the last message reaches disk, so Tailor briefly retries the read.
+A notification alone cannot supply missing history.
+
+### Before and after a reply
+
+Suppose you said “Use uv for this project” yesterday and ask “Add pytest”
+today. With automatic features enabled and both calls connected, the
+host can use Tailor twice. This view groups the hooks and CLI into
+the host's calls to the package. Solid arrows show requests and actions.
+Dashed arrows show results.
 
 ```mermaid
 sequenceDiagram
     participant H as Host
-    participant T as Tailor CLI
-    participant W as Local worker
-    participant R as Codex recogniser
-    H->>T: 1 · Prompt
-    T->>T: 2 · Search project
-    T-->>H: Excerpts, if any
+    participant T as Tailor Python package
+    participant W as Background worker
+    participant R as Codex via OpenAI
+    H->>T: 1 · Look up “Add pytest”
+    T->>T: 2 · Search this project
+    T-->>H: Matching excerpts, if any
     Note over H: 3 · Agent replies
-    H->>T: 4 · Saved turn
-    T->>T: 5 · Archive and queue
-    T->>W: 6 · Start worker
-    W->>W: 7 · Add optional vectors and read records
-    W->>R: 8 · Selected evidence
-    R-->>W: Quotes and labels
-    W->>W: 9 · Verify and bookmark
+    H->>T: 4 · Report completed reply
+    T->>T: 5 · Archive and index new records
+    opt New eligible reply
+        T->>W: 6 · Queue job and start worker
+        W->>W: 7 · Read records and add optional vectors
+        W->>R: 8 · Send selected evidence
+        R-->>W: Quotes and labels
+        W->>W: 9 · Check quotes and save bookmarks
+    end
 ```
 
-| Steps | Who sees the data? |
-| --- | --- |
-| 1–3 · Preflight | Tailor searches earlier chats in this project. The host may pass up to ten short excerpts to its model. |
-| 4–7 · Capture | Tailor saves visible messages, questions and edits locally. A background worker handles slower work so the user can continue. |
-| 8–9 · Recognition | Codex can send evidence to OpenAI. The worker checks each quote against its record. A matching quote can still have the wrong label. |
+**Before the reply (1–3),** [preflight](../src/tailor/memory.py) may
+find the earlier uv instruction. The host can include up to ten short
+excerpts in the model request. This can prevent a mistake, but it adds
+latency and an old instruction may have been withdrawn. Preflight
+neither archives the new prompt nor queues work.
 
-| Host | Before reply | After reply |
+**After the reply (4–9),** Tailor saves visible messages, questions and
+edits locally. If the agent used pip, a separate worker can send selected
+evidence to OpenAI and flag the choice for inspection while you continue
+the conversation. It cannot undo the command.
+A verified quote can still carry the wrong label, and a searchable
+turn can have no bookmarks.
+
+**When you request a review,** the agent uses the [review skill](#5-skill-review)
+to assess whether the choice was justified. Neither automatic call
+requires the skill. Saving a bookmark does not trigger a skill review.
+You decide whether to change the instructions.
+
+### How each host makes the calls
+
+| Host | Before a reply | After a reply |
 | --- | --- | --- |
-| Codex and Claude Code | `UserPromptSubmit` hook | `Stop` hook |
-| OpenCode | [Plugin](../integrations/opencode/index.ts) adds context | Experimental idle event |
-| Petai | [Prompt handler](../../petai/src/petai/cli.py) calls `preflight` | [Transcript writer](../../petai/src/petai/history.py) calls `completed_petai` after saving a completed response |
+| Petai | Saved chat calls `preflight` directly and adds the result to the request context. | After writing a completed reply, Petai calls `completed_petai` with the session ID. Tailor reads the saved transcript. |
+| Codex and Claude Code | A `UserPromptSubmit` hook runs `tailor preflight` with the host name. | A `Stop` hook runs `tailor hook` with the host name. Tailor reads the transcript named in the event. |
+| OpenCode v2 | The plugin's `context` hook runs `tailor preflight opencode` when the last message is from the user. | The `experimental.idle` hook fetches session messages and passes selected content directly to `tailor hook opencode`. |
 
-Petai's `--temp` skips both paths. [Manual import](tailor.md#find-evidence-before-asking-or-acting)
-archives earlier chats locally without queuing reviews.
-Check [permissions and account usage](tailor.md#bookmark-the-conversation)
-before enabling hooks.
+**Petai** declares Tailor as a [Python dependency](../../petai/pyproject.toml).
+Saved chats need no separate hook configuration. Petai controls when
+to call Tailor. Tailor's [automation setting](../src/tailor/automatic.py)
+controls whether those calls retrieve or archive evidence. Petai skips
+both calls for `petai chat --temp`. Interrupted and failed replies skip
+the completion call.
+
+**OpenCode** uses a [plugin](../integrations/opencode/index.ts) to
+connect [session hooks](https://opencode.ai/docs/build/plugins/server)
+to commands. The plugin can change the outgoing model request and read
+session messages without depending on a transcript file layout. It
+must track an experimental hook and [wait for the local queue write](../tickets/closed/t008.md#verification)
+before the standalone server exits. It does not wait for recognition.
+
+### What happens without a trigger?
+
+Automatic features are off by default. `tailor auto enable` enables
+both paths across connected hosts without installing hooks. In Codex
+or Claude Code, a `Stop` hook alone makes new replies searchable but
+provides no automatic context. A prompt hook alone lets the host recall
+existing evidence but leaves new replies out of the archive.
+
+Tailor does not poll for missed turns. [Manual import](tailor.md#find-evidence-before-asking-or-acting)
+adds available history to local search without queuing recognition.
+Manual search still works with automation disabled. Check
+[permissions and account usage](tailor.md#bookmark-the-conversation)
+before enabling automation.
 
 ## 3 Storage
 
