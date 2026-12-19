@@ -7,6 +7,9 @@ Claude Code see the same files.
 
 ## Tailor
 
+**New to Tailor?** [Follow a conversation through the code](docs/ARCHITECTURE.md)
+or [try a search with synthetic data](docs/learnings/repeated-results.md).
+
 Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
 exchange without a saved transcript or CLI.
 
