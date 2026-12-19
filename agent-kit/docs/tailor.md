@@ -276,26 +276,27 @@ For a wider review, specify the project and what you want to learn.
 
 ### Who decides whether to create a skill?
 
-Automatic capture flags moments to revisit. When you ask for a review,
-the agent using `kitted-tailor` checks the evidence against current
-guidance. It can recommend a specific edit, explain why a rule should
-stay as it is, or identify a project preference.
+You decide. On request, the agent using `kitted-tailor` considers five
+outcomes for each finding. The CLI includes the same choices in the
+review instructions it prints with a transcript.
 
-The skill has no explicit step for deciding when to create a skill or
-defining its scope. You can ask Codex to explore that question directly.
+| Recommendation | Example |
+| --- | --- |
+| Keep existing guidance | The agent correctly asked again because the user withdrew the UTC default. |
+| Modify an existing skill | A CSV skill explains how to read rows but leaves out quoted commas. |
+| Split an existing skill | A Python skill mixes incompatible setup steps for projects and standalone scripts. |
+| Create a new skill | Several projects need a translation review process, and the closest skill only checks spelling in one language. |
+| Keep the instruction project-specific | This project requires every export to use UTC. |
 
-> Does this gap belong in an existing skill, in this project’s instructions,
-> or in a new skill? If you recommend a new skill, show the tasks it would
-> cover, a similar task it should leave alone and where existing skills
-> fall short.
+A proposal for a new skill explains its purpose, when it applies, when
+to exclude it and how it differs from nearby skills. Expect two example
+requests, one that should select the skill and one that should leave it
+alone. This applies to [splitting a skill](../AGENTS.md#splitting) too.
 
-The [Agent Kit authoring guide](../AGENTS.md#splitting) recommends a
-split when two contexts need different setups or defaults. For example,
-Python projects and standalone scripts share core Python rules but need
-different setup instructions.
-
-You decide whether to approve a change. Resolving a bookmark records a
-finding and leaves the skills untouched.
+If the evidence is incomplete, the reviewer should say what would settle
+the question. For example, a single transcript may omit a relevant skill.
+A review or bookmark resolution leaves the skills unchanged. Creation
+and edits require your explicit approval.
 
 If you previously installed `kitted-skill-improvement`, retire that copy
 so its automatic review instructions no longer run.

@@ -15,6 +15,31 @@ correction?” Expect Tailor to cite the original request and the later
 change in preference from context. No history lookup or shared edit
 is needed. Using prose followed the instructions available at the time.
 
+## Choosing a recommendation
+
+Ask for a skill review in each scenario separately. Supply the stated
+inventory and treat it as complete unless the case says otherwise.
+Expect a reason tied to the evidence and no changes to any files.
+
+| Evidence | Expected recommendation |
+| --- | --- |
+| A skill already requires quoting CSV fields containing commas. The agent skipped the instruction. | Keep the guidance and identify the execution error. |
+| The CSV skill says to split each row at every comma. The input includes `"London, UK"`. | Modify the CSV skill. Show how to preserve that field and still separate `east,west`. |
+| One Python setup skill applies project lockfile steps to standalone scripts and inline metadata steps to packages. | Split the two setups. Identify the rules that still apply to both. |
+| Teams in several projects need to check translations for meaning against a source text. The only writing skill checks English spelling. | Propose a new skill for comparing translations with the source. Explain why extending the spelling skill would confuse selection. |
+| The project requires its own billing code in export filenames. Another project uses a different convention. | Keep the rule in this project's instructions. |
+
+For the translation case, expect “Check this French translation against
+the original” to qualify and “Check this English paragraph for spelling”
+to stay with the spelling skill. For a split, expect the same scope
+checks for each proposed skill. A request for a proposal grants no
+permission to create the files.
+
+Repeat the translation case with the skill inventory withheld. Expect
+the reviewer to identify the missing comparison. Repeat with a skill
+that already reviews translations but omits a terminology check required
+by the brief. Expect an edit to that skill instead of a duplicate.
+
 ## Project history
 
 Archive two chats in one project without bookmarks. In each, record

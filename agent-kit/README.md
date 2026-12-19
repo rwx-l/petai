@@ -20,7 +20,7 @@ so each commit is easy to review.
 | Set up and check a Python project with uv | [kitted-python-project](skills/kitted-python-project/SKILL.md) |
 | Write a standalone Python script with its own dependencies | [kitted-python-scripts](skills/kitted-python-scripts/SKILL.md) |
 | Organise changes into reviewable commits | [kitted-commits](skills/kitted-commits/SKILL.md) |
-| Investigate an agent’s choices and review the relevant instructions | [kitted-tailor](skills/kitted-tailor/SKILL.md) |
+| Review an agent’s choices and propose improvements or new skills | [kitted-tailor](skills/kitted-tailor/SKILL.md) |
 
 For Python work, pair `kitted-python` with the setup you need. For a
 standalone script, for example, add `kitted-python-scripts`.
@@ -43,8 +43,11 @@ you can ask for a review of the current conversation.
 > Use kitted-tailor to review the way we split this feature into tickets.
 > Did the instructions leave anything unclear? Show me the evidence.
 
-The review skill works with the conversation already in view. The
-optional [Tailor CLI](docs/tailor.md) lets you revisit saved conversations,
+The review skill can [recommend keeping, changing, splitting or creating
+a skill](docs/tailor.md#who-decides-whether-to-create-a-skill), or explain
+why a rule belongs in this project. You approve any changes.
+
+The optional [Tailor CLI](docs/tailor.md) lets you revisit saved conversations,
 search across chats and bookmark decisions. [Petai](../petai/README.md)
 is a separate application for chatting with Claude and reviewing saved
 exchanges. You can use Agent Kit directly in Codex without it.

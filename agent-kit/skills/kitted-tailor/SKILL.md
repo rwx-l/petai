@@ -1,6 +1,6 @@
 ---
 name: kitted-tailor
-description: On request, find and review bookmarks or assess which skills to improve or leave alone. Investigate agent choices, assumptions and repeated questions across project history or review a selected exchange, bookmark or transcript.
+description: On request, find and review bookmarks or investigate agent choices, assumptions and repeated questions in an exchange, bookmark, transcript or project history. Recommend which skills to keep, modify, split or create and which instructions belong in the project.
 ---
 
 # Tailor
@@ -117,22 +117,41 @@ received.
    the guidance. A current gap can be clear even if the historical cause
    is unknown. If the evidence is inconclusive, say what would resolve it.
 
+### Choose an outcome for each finding
+
+Consider all five options. Recommend the smallest one that addresses
+the evidence. If the choice depends on missing information, name the
+check that would settle it. Repetition alone does not establish a
+reusable gap. A single serious case can justify a fix.
+
+- **Keep existing guidance.** The rule already covers the case or the
+  issue lies in execution. Cite what to keep and why.
+- **Modify an existing skill.** The task fits its purpose. Check the
+  description for selection problems and the template for missing
+  fields. Revise or remove conflicting wording before adding a rule.
+- **Split an existing skill.** It covers distinct tasks that require
+  different setups or defaults. Explain which instructions move to
+  each skill and which stay shared. Length alone is insufficient.
+- **Create a new skill.** A reusable task falls outside existing skills.
+  Check the closest alternatives and explain why extending one would
+  make its scope less clear.
+- **Keep the instruction project-specific.** The choice depends on a
+  local convention or constraint. Identify where it belongs in this
+  project and why other projects should remain free to choose.
+
+For each proposed new skill, including one created by a split, state
+its purpose, when it applies, when to exclude it and how it differs from
+the closest existing skills. Give a request that should select it and a
+similar request that should leave it alone. If the relevant skills are
+unavailable, flag that limit before claiming a gap.
+
 ### Report the finding
 
-Cite the evidence for each finding and explain its impact. Keep project
-choices local. Repetition alone does not establish a reusable gap.
-Identify the instruction that would change the outcome. A single serious
-case can justify a fix. Say what to keep and why. When evidence is
-incomplete, name the missing check. Rank proposals by impact and strength
-of evidence.
-Consider revising or removing a conflicting instruction before adding a
-rule. Check the description for selection problems and the template for
-missing fields.
-
-For a proposed edit, give exact wording, explain how it helps another
-project and flag any reversal of an existing rule. Describe the expected
-result on the reported case and a contrasting case that should stay
-unchanged. Explain any uncertainty before recommending a change.
+Cite the evidence and explain the impact. Rank proposals by impact and
+strength of evidence. Give exact wording for proposed edits and flag any
+reversal of an existing rule. For a shared change, explain how it helps
+another project. Describe the expected result on the reported case and
+a contrasting case that should stay unchanged.
 
 For a completed bookmark review, save the finding and the evidence
 behind it separately. Use the selected ID and your own assessment.
@@ -147,10 +166,12 @@ Reopen the same ID to see its history.
 
 ## Apply only with explicit approval
 
-Permission to fix an output does not authorise a shared edit. Continue
-independent work while a proposal is pending. For an approved change,
-locate the source, follow the project's review process and verify it
-before revisiting work that depends on it.
+Get explicit user approval before creating a skill, including through a
+split. A review, bookmark resolution or request to fix an output does
+not authorise a shared edit. Continue independent work while a proposal
+is pending. For an approved change, locate the source, follow the
+project's review process and verify it before revisiting work that
+depends on it.
 
 - **Discovery.** Compare a request that should select the skill with a
   similar one that should not. Supplying the skill directly skips this
