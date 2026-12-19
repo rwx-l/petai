@@ -146,11 +146,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="petai")
     commands = parser.add_subparsers(dest="command", required=True)
     talk = commands.add_parser("chat", help="Chat with Claude. Use /exit to quit.")
-    talk.add_argument(
-        "--save",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Save a filtered transcript for this project (default on).",
+    mode = talk.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--save", action="store_true", default=True, help="Save the chat in this project (default)."
+    )
+    mode.add_argument(
+        "--temp",
+        dest="save",
+        action="store_false",
+        help="Skip Petai history, Tailor context and automatic bookmarks for this chat.",
     )
     talk.add_argument("--resume", metavar="ID", help="Include saved turns with the next prompt.")
     talk.add_argument(
@@ -167,7 +171,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     if args.command == "chat" and args.resume is not None and not args.save:
-        parser.error("--resume writes to the original conversation. Remove --no-save.")
+        parser.error("--resume writes to the original conversation. Remove --temp.")
     # SDK diagnostics may include raw provider payloads.
     logger = logging.getLogger("claude_agent_sdk")
     logger.addHandler(logging.NullHandler())

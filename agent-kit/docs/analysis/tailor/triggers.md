@@ -109,7 +109,7 @@ ID from `pending` or `dismissed` for inspection and ratings.
 | OpenCode | The [plugin](../../../integrations/opencode/index.ts) reads text from the last user message on the context hook and adds returned text to the model request | Experimental idle hook passes visible turns, supported questions and completed edits to `tailor hook opencode` |
 | Petai | [Saved chat](../../../../petai/src/petai/cli.py) calls the Python preflight function on a thread and prepends its result to request context | [Completed saved replies](../../../../petai/src/petai/history.py) call `completed_petai` directly. Interrupted or failed replies do not trigger it. |
 
-Petai's `--no-save` bypasses both integrations. A saved user message
+Petai's `--temp` bypasses both integrations. A saved user message
 contains the operator's input, without the retrieved excerpts. The
 separate resume feature can also supply prior completed turns.
 The preflight trigger is a prompt or host request. There is no hook

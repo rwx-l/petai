@@ -80,7 +80,7 @@ sequenceDiagram
 | OpenCode | [Plugin](../integrations/opencode/index.ts) adds context | Experimental idle event |
 | Petai | [Saved reply](../../petai/src/petai/cli.py) calls `preflight` | [Transcript writer](../../petai/src/petai/history.py) calls `completed_petai` after saving a completed response |
 
-Petai's `--no-save` skips both paths. [Manual import](../README.md#find-evidence-before-asking-or-acting)
+Petai's `--temp` skips both paths. [Manual import](../README.md#find-evidence-before-asking-or-acting)
 archives earlier chats locally without queuing reviews.
 Check [permissions and account usage](../README.md#bookmark-the-conversation)
 before enabling hooks.

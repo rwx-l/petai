@@ -43,7 +43,7 @@ def test_exit(
         [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
     ) as other:
         try:
-            assert run_cli("one\n\ntwo\n" + end, monkeypatch, "chat", "--no-save") == 0
+            assert run_cli("one\n\ntwo\n" + end, monkeypatch, "chat", "--temp") == 0
             assert capsys.readouterr() == ("> hello\n> > hello\n> ", "")
             assert other.poll() is None
             # A single child should have handled both turns and exited.
@@ -101,7 +101,7 @@ def test_terminal_interrupt(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, s
     monkeypatch.setenv("SCENARIO", "interrupt")
     cli = shutil.which("petai")
     assert cli is not None
-    options = [] if save else ["--no-save"]
+    options = [] if save else ["--temp"]
     master, slave = pty.openpty()
     # Start a new session with the slave as its controlling terminal. Substitute
     # just the bundled executable location before running the installed entry point.
@@ -260,12 +260,29 @@ def test_ephemeral(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Opted-out chat filters outgoing prompts without creating any transcript.
 
     Why: an operator needs to be able to exclude a private chat.
-    How: submit marked text and a credential with --no-save.
+    How: submit marked text and a credential with --temp.
     Covers: absence of local history and filtering at the SDK boundary.
     Not covered: provider retention.
     """
-    assert run_cli("[[private:internal]] password=example\n", monkeypatch, "chat", "--no-save") == 0
+    assert run_cli("[[private:internal]] password=example\n", monkeypatch, "chat", "--temp") == 0
     assert Path("prompts").read_text() == "[redacted] password=[redacted]\n"
+    assert not directory().exists()
+
+
+def test_temp_resume_conflict(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Temporary mode cannot append to a saved chat.
+
+    Why: resuming always writes to the original file.
+    How: ask the CLI to combine both modes before signing in.
+    Covers: usage error, guidance and absence of local history.
+    Not covered: a valid resume, exercised separately.
+    """
+    with pytest.raises(SystemExit) as error:
+        run_cli("", monkeypatch, "chat", "--temp", "--resume", "a" * 32)
+    assert error.value.code == 2
+    assert "Remove --temp" in capsys.readouterr().err
     assert not directory().exists()
 
 
@@ -424,7 +441,7 @@ def test_preflight(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, save: bool
             [{"event": "user", "text": "Compression uses cobaltmarker"}],
             history=True,
         )
-    options = [] if save else ["--no-save"]
+    options = [] if save else ["--temp"]
     assert run_cli("Compression?\n", monkeypatch, "chat", *options) == 0
     prompt = Path("prompts").read_text()
     assert ("cobaltmarker" in prompt) is save

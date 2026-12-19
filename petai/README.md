@@ -31,7 +31,7 @@ account output on the signed-in machine.
 
 ## Save a conversation for retrospective review
 
-**Chat now saves by default.** Use `uv run petai chat --no-save` for an
+**Chat now saves by default.** Use `uv run petai chat --temp` for an
 ephemeral conversation. The ID for a saved chat appears on stderr.
 The nearest Git worktree root groups its subdirectories together.
 Outside Git, each working directory has its own history.
@@ -73,7 +73,7 @@ edits from this project to OpenAI under your ChatGPT account settings. This
 uses ChatGPT plan usage and may consume credits. Petai's Claude session
 still runs with its usual subscription checks and hooks disabled.
 
-Use `uv run petai chat --no-save` to exclude a session from both steps or
+Use `uv run petai chat --temp` to exclude a session from both steps or
 `uv run tailor auto disable` to turn off both across hosts.
 Tailor retains its own private local copy even if you remove the Petai
 file. Use `uv run tailor chats` to find its archive ID.
@@ -91,7 +91,7 @@ the same ID. No hidden state or native Claude session is restored.
 Only resume files you trust. The model may interpret old text as
 instructions. A malformed file, a second writer or more than 64 KiB
 of encoded context blocks resume. Start a new chat if the file is too
-large. `--no-save` and `--resume` cannot be combined.
+large. `--temp` and `--resume` cannot be combined.
 
 ### Supply one skill explicitly
 
@@ -103,7 +103,7 @@ files. In this checkout, `.agents/skills` links to
 [`agent-kit/skills/`](../agent-kit/skills/). Petai opens that directory
 from the repository root and refuses other symlinks in the skill path.
 
-This works with `--no-save` or `--resume ID`. Choose the skill again when
+This works with `--temp` or `--resume ID`. Choose the skill again when
 resuming if you want its current instructions.
 
 ### Reading a transcript in Tailor
