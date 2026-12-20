@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from uuid import uuid7
 
-from tailor import ReviewError, index, search, semantic
+from tailor import ReviewError, gaps, index, search, semantic
 from tailor.review import Row, prepare
 
 
@@ -44,7 +44,9 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     )""")
     db.execute("CREATE TABLE IF NOT EXISTS gaps (chat TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS automatic (enabled INTEGER PRIMARY KEY)")
+    # ALTER TABLE validates existing search triggers, which need vec0 loaded.
     index.initialise(db)
+    gaps.initialise(db)
 
 
 def digests(rows: list[Row]) -> Iterator[str]:
