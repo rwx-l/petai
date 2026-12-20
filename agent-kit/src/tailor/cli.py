@@ -11,6 +11,7 @@ from pathlib import Path
 from tailor import ReviewError, automatic, bookmarks, gaps, hosts, index, memory, metrics, traces
 from tailor.project import project_root
 from tailor.review import SOURCES, file_records, obj, prepare
+lazy from tailor import collector
 
 
 def add_review_arguments(parser: argparse.ArgumentParser, target_help: str) -> None:
@@ -170,6 +171,8 @@ def dispatch(args: argparse.Namespace) -> None:
             manage(args)
         case "index" | "recall" | "discover" | "evidence" | "gaps" | "metrics" | "traces":
             local(args)
+        case "export":
+            print(json.dumps(collector.export(args.endpoint, apply=args.apply)))
         case "pending" | "dismissed":
             sys.stdout.write(bookmarks.pending(dismissed=args.source == "dismissed"))
         case "open":
@@ -185,6 +188,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect project gaps and preview local evidence.")
     commands = parser.add_subparsers(dest="source", required=True)
     index_commands(commands)
+    export = commands.add_parser(
+        "export", help="Preview sending metrics and unsent spans to an OTLP/HTTP collector."
+    )
+    export.add_argument("--endpoint", required=True, help="Collector base URL without credentials.")
+    export.add_argument("--apply", action="store_true", help="Send the previewed data.")
     trace_cmd = commands.add_parser(
         "traces", help="Inspect recent local spans without conversation content."
     )

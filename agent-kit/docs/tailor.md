@@ -17,6 +17,7 @@ would help.
    an agent to see relevant history before it replies.
 5. [Review the guidance](#review-the-guidance) and decide what to keep.
 6. [Debug with metrics](#debug-with-metrics) or [trace a review](#trace-a-review).
+7. [Send to a collector](#send-to-a-collector) if you want external monitoring.
 
 ## Start in Codex
 
@@ -430,6 +431,31 @@ have already been sent. Older traces can be incomplete. A trace carries
 timing, attempt number, application, outcome and error category. It omits
 message text, prompts, file paths, session IDs and exception details.
 Random trace and span IDs link operations. They are separate from gap IDs.
+
+### Send to a collector
+
+The first command previews counts locally. The second sends cumulative
+metrics and previously unsent spans across **all projects** using
+OTLP/HTTP with binary protobuf. Use a collector you control.
+
+```sh
+tailor export --endpoint http://127.0.0.1:4318
+tailor export --endpoint http://127.0.0.1:4318 --apply
+```
+
+To opt into automatic delivery, set `TAILOR_OTLP_ENDPOINT` to the base
+URL in the environment of the connected host. A detached worker sends
+after processing queued reviews. Unset it to stop future automatic
+exports. There is no timer. Only loopback accepts plain HTTP. Other
+destinations require HTTPS. The URL cannot include credentials, query
+parameters or fragments.
+
+An unavailable receiver leaves unacknowledged spans eligible for the
+next export within the retention limit. If an acknowledgement is lost,
+a span can arrive twice. A partial success is terminal because the
+receiver reports a count without individual rejected IDs. Tailor tracks
+delivery once per installation. Switching receivers leaves previously
+acknowledged spans out of the next upload.
 
 ## Reference
 

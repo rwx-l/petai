@@ -26,6 +26,7 @@ from tailor.capture import check_results
 from tailor.recognition import DISCOVERY, Occasion, recognise
 from tailor.review import Row
 from tailor.windows import HISTORY, OVERHEAD, Window, windows
+lazy from tailor import collector
 
 FAILURES = (
     OSError,
@@ -107,7 +108,7 @@ def launch(job: str) -> None:
         stderr=subprocess.DEVNULL,
         env={
             k: os.environ[k]
-            for k in ("HOME", "PATH", "CODEX_HOME", "XDG_STATE_HOME")
+            for k in ("HOME", "PATH", "CODEX_HOME", "XDG_STATE_HOME", "TAILOR_OTLP_ENDPOINT")
             if k in os.environ
         },
     )
@@ -329,6 +330,8 @@ def work(identifier: str) -> None:
         ).fetchall()
     for row in pending:
         process(row["id"])
+    if endpoint := os.environ.get("TAILOR_OTLP_ENDPOINT", ""):
+        collector.automatic(endpoint)
 
 
 def retry(*, apply: bool) -> str:

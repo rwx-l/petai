@@ -76,6 +76,7 @@ owner-only local permissions.
 | --- | --- | --- |
 | `tailor auto enable` | Machine-wide switch for configured integrations. No backfill or hook installation. | Subsequent host events can |
 | `tailor traces` | Inspect recent trace spans. Use `--trace ID` to follow one capture and its reviews. `--otlp` writes OTLP JSON. | No |
+| `tailor export --endpoint URL` | Preview local counts. Add `--apply` to send to the selected OTLP/HTTP collector. | Collector only, with `--apply` |
 | `tailor metrics` | Cumulative local metrics, optionally filtered to one UTC day with `--day YYYY-MM-DD`. Use `--otlp` alone for a cumulative OTLP/JSON request on stdout. | No |
 | `tailor auto status` | Reports global enablement, capture counts, local test results, chat counts by host, history gaps, review states, errors and helper presence | No |
 | `tailor auto disable` | Suppresses new preflight and automatic capture. Cancels queued, retry and running job states and clears checkpoints. Keeps evidence. | An already sent request may finish |
@@ -324,7 +325,9 @@ The [trace implementation](../../../src/tailor/traces.py) records a
 lightweight capture span. A local job key connects it to the detached
 worker. Only random trace and span IDs leave the archive. The worker
 uses an isolated OpenTelemetry SDK provider to create timed review and
-stage spans.
+stage spans. [Collector delivery](../../../src/tailor/collector.py) runs
+outside archive write transactions. See [the configuration and retention
+limits](../../tailor.md#send-to-a-collector).
 
 ## Inspect and maintain the archive
 

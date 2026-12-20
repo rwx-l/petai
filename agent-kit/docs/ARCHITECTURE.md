@@ -317,7 +317,7 @@ Grouped search shows one hit per chat. Open the source to see the rest.
 
 Use `tailor metrics` to [inspect daily counts, latencies and comparison results](tailor.md#debug-with-metrics).
 Use [`tailor traces`](tailor.md#trace-a-review) to follow one operation across
-the host and worker.
+the host and worker. Both signals stay local until you [enable export](tailor.md#send-to-a-collector).
 Run `tailor auto status` to compare [real capture counts and local test results](tailor.md#track-gaps-across-chats).
 The first counted notification [tests all four readers](../src/tailor/capture.py)
 with synthetic conversations. The next notification more than seven days
