@@ -14,7 +14,7 @@ send with `--send`.
 | Find out what you said last time | [Read a saved chat](#read-a-saved-chat) |
 | Check why an agent picked the wrong ticket | [Review an exchange](#review-a-correction-from-another-agent) |
 | Create a chat or test a skill | [Start a session](#start-a-session) |
-| See what Tailor adds to a chat | [Context and bookmarks](#what-tailor-does-during-saved-chats) |
+| See what Tailor adds to a chat | [Context and gaps](#what-tailor-does-during-saved-chats) |
 
 ## Install Petai
 
@@ -196,19 +196,19 @@ again when resuming to send the current version.
 
 ## What Tailor does during saved chats
 
-[Automatic capture](../agent-kit/docs/tailor.md#bookmark-the-conversation)
+[Automatic capture](../agent-kit/docs/tailor.md#track-gaps-across-chats)
 is off by default. In Petai one switch enables two separate actions.
 
 | When | What happens |
 | --- | --- |
 | Before each reply | **Automatic context.** Tailor searches this project locally. Petai can include up to ten earlier excerpts in the prompt to Claude. They use plan quota and stay out of your saved message. |
-| After a completed reply | **Bookmarking.** A separate Codex review can mark a choice, assumption or repeated question. It sends conversation text and relevant earlier project evidence to OpenAI under your ChatGPT account settings. This may consume credits. |
+| After a completed reply | **Gaps.** A separate Codex review can link new evidence to an existing gap or open one. Discovery and matching can send messages, earlier project evidence and resolution reasons to OpenAI under your ChatGPT account settings. This may consume credits. |
 
 For example, context could remind the agent that you already chose UTC.
-A bookmark lets you revisit the moment it asked about the time zone again.
-Use `uv run tailor pending` to find bookmark IDs and `uv run tailor open ID`
-to see the conversation through the marked record. A bookmark ID is
-different from a Petai history ID.
+A gap can link that instruction, its withdrawal and a later question
+across chats. Use `uv run tailor gaps` to find gap IDs and
+`uv run tailor gaps ID` to inspect the evidence and decision history.
+Each quote points to a record in Tailor’s archive.
 
 Use `--temp` for one chat or `uv run tailor auto disable` to stop both
 actions across connected hosts. Tailor keeps [its own local copy](../agent-kit/docs/tailor.md#retention-and-limits)
