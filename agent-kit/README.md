@@ -1,59 +1,64 @@
 # Agent Kit
 
-The [skills directory](skills/) holds the source for every skill. Each
-folder contains a `SKILL.md` and any assets it needs. The repository's
-`.agents/skills` and `.claude/skills` symlinks point here so Codex and
-Claude Code see the same files.
+Agent Kit is a collection of reusable instructions for coding agents.
+Each **skill** is a folder with a `SKILL.md` file that describes when
+to use it and how to do the work. Some skills include templates or
+settings files.
 
-## Tailor
+For example, if you ask Codex to turn a feature request into tickets,
+the ticket skill explains how to split the work and track dependencies.
+When you’re ready to commit, a separate skill helps group the changes
+so each commit is easy to review.
 
-Ask [kitted-tailor](skills/kitted-tailor/SKILL.md) to review the current
-exchange without a saved transcript or CLI.
+## Choose a skill
 
-> Which of our skills, if any, should change after that correction?
+| Task | Skill |
+| --- | --- |
+| Plan work, pick the next ticket or close a finished one | [kitted-tickets](skills/kitted-tickets/SKILL.md) |
+| Record a design decision or revisit an earlier one | [kitted-adr](skills/kitted-adr/SKILL.md) |
+| Write and test Python code | [kitted-python](skills/kitted-python/SKILL.md) |
+| Set up and check a Python project with uv | [kitted-python-project](skills/kitted-python-project/SKILL.md) |
+| Write a standalone Python script with its own dependencies | [kitted-python-scripts](skills/kitted-python-scripts/SKILL.md) |
+| Organise changes into reviewable commits | [kitted-commits](skills/kitted-commits/SKILL.md) |
+| Review an agent’s choices and propose improvements or new skills | [kitted-tailor](skills/kitted-tailor/SKILL.md) |
 
-A correction or a question about the work alone leaves review idle.
-Review does not grant permission to edit skills.
+For Python work, pair `kitted-python` with the setup you need. For a
+standalone script, for example, add `kitted-python-scripts`.
 
-If you previously installed `kitted-skill-improvement`, retire that copy
-when updating Tailor so its automatic review instructions no longer run.
+## Use a skill in this checkout
 
-For a saved conversation, run `tailor` offline from the project whose
-skills you want to review.
+Open the repository in Codex or Claude Code. Both read the same
+[skill sources](skills/) through the repository’s `.agents/skills` and
+`.claude/skills` links. With symlink support, you can use the skills
+directly. Ask for a task in your own words or name a skill explicitly.
 
-```sh
-tailor claude session.jsonl
-tailor codex rollout.jsonl --start 2 --end 4 --skill kitted-tickets
-tailor opencode session.json
-tailor petai conversation.jsonl
-```
+> Use kitted-adr to check whether our decision to store conversations
+> locally deserves an architecture decision record. Explain why.
 
-Supply a Claude Code session transcript, a Codex rollout, an OpenCode
-session export or a saved Petai transcript file. The first line of output
-describes the review. Each subsequent line has a one-based `record` number.
-Use `--start` and `--end` to include a correction and its context. The
-optional `--skill` adds the current project's skill text and SHA-256 digest.
-Tailor reads `.agents/skills/<name>/SKILL.md`. When `.agents/skills`
-links to `../agent-kit/skills`, Tailor opens that directory from the
-project root. It rejects other symlinks in the skill path.
+## Improve a skill
 
-The preview preserves literal text and prints to stdout. Petai also
-accepts a private history ID and can
-[send a selected excerpt to Claude](../petai/README.md#review-a-correction-from-another-agent).
+Stay in the agent where the work happened. In Codex, for example,
+you can ask for a review of the current conversation.
 
-### Build or install Tailor
+> Use kitted-tailor to review the way we split this feature into tickets.
+> Did the instructions leave anything unclear? Show me the evidence.
 
-For a single Linux executable with Python bundled, run the following from
-`agent-kit/`. Copy `dist/tailor` to a directory on your `PATH` on a compatible
-Linux machine.
+The review skill can [recommend keeping, changing, splitting or creating
+a skill](docs/tailor.md#who-decides-whether-to-create-a-skill), or explain
+why a rule belongs in this project. You approve any changes.
 
-```sh
-uvx --python 3.15 pyinstaller@6.22.3 --onefile --name tailor --paths src --specpath build src/tailor/cli.py
-dist/tailor --help
-```
+The optional [Tailor CLI](docs/tailor.md) lets you revisit saved
+conversations, search across chats and track gaps. You can
+[check capture and review performance locally](docs/tailor.md#debug-with-metrics)
+without an external monitoring service.
 
-For a uv-managed installation, run `uv tool install ./agent-kit` from the
-repository root. This installs the `tailor` command.
+## Use a skill in another project
+
+Select `rwx-l/petai` as the source in the [skills CLI](https://github.com/vercel-labs/skills).
+Alternatively, copy each selected directory with its assets, any core
+skill it requires and the [MIT license](LICENSE). If you installed from
+the original Agent Kit repository, switch the source to `rwx-l/petai`
+to receive updates.
 
 ## Working here
 
@@ -65,14 +70,6 @@ from a fresh checkout with symlink support.
 Do not install this repository into itself or track these skills as
 external dependencies in a lockfile. An installation in another project
 has its own update cycle.
-
-## Using a skill elsewhere
-
-Select `rwx-l/petai` as the source in the [skills CLI](https://github.com/vercel-labs/skills).
-Alternatively, copy each selected directory with its assets, any core
-skill it requires and the [MIT license](LICENSE). Consumers of the
-previous source need to change their source explicitly to follow this
-repository.
 
 ## Earlier history
 

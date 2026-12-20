@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tailor import archive, automatic, bookmarks
 
 from petai.cli import main
 from petai.history import directory, history, new_transcript
@@ -42,7 +43,7 @@ def test_exit(
         [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
     ) as other:
         try:
-            assert run_cli("one\n\ntwo\n" + end, monkeypatch, "chat", "--no-save") == 0
+            assert run_cli("one\n\ntwo\n" + end, monkeypatch, "chat", "--temp") == 0
             assert capsys.readouterr() == ("> hello\n> > hello\n> ", "")
             assert other.poll() is None
             # A single child should have handled both turns and exited.
@@ -100,7 +101,7 @@ def test_terminal_interrupt(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, s
     monkeypatch.setenv("SCENARIO", "interrupt")
     cli = shutil.which("petai")
     assert cli is not None
-    options = [] if save else ["--no-save"]
+    options = [] if save else ["--temp"]
     master, slave = pty.openpty()
     # Start a new session with the slave as its controlling terminal. Substitute
     # just the bundled executable location before running the installed entry point.
@@ -168,20 +169,20 @@ def test_no_prompt_when_blocked(
 def test_saved_chat(
     bundled: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Saved chats filter both sides and are inspectable after sign-out.
+    """Saved chats preserve both sides and are inspectable after sign-out.
 
     Why: retrospective inspection needs the exact submitted text and one reply per turn.
     How: split a credential between deltas, repeat it in the result and remove the CLI.
-    Covers: pre-send filtering, record order, model, token counts and offline CLI access.
+    Covers: literal prompts, record order, model, token counts and offline CLI access.
     Not covered: metadata availability on a live account.
     """
-    monkeypatch.setenv("SCENARIO", "filtered")
+    monkeypatch.setenv("SCENARIO", "split")
     assert (
         run_cli("host [[private:internal]]\n\ntoken=sample\n/exit\n", monkeypatch, "chat", "--save")
         == 0
     )
     _, err = capsys.readouterr()
-    assert Path("prompts").read_text() == "host [redacted]\ntoken=[redacted]\n"
+    assert Path("prompts").read_text() == "host [[private:internal]]\ntoken=sample\n"
 
     # Remove the executable entirely before listing and printing the saved file.
     bundled.unlink()
@@ -191,24 +192,24 @@ def test_saved_chat(
     assert run_cli("", monkeypatch, "history", identifier) == 0
     data = capsys.readouterr().out
     assert data == (directory() / f"{identifier}.jsonl").read_text()
-    for private in ("internal", "sample", "synthetic", "private diagnostic", "private@example"):
+    for private in ("private diagnostic", "private@example"):
         assert private not in data
 
     # Neither the final assistant frame nor the result duplicates streamed text.
     start, *rows = map(json.loads, data.splitlines())
     assert start["id"] == identifier
     assert [(r["turn"], r["event"], r["text"]) for r in rows] == [
-        (1, "user", "host [redacted]"),
-        (1, "assistant", "use [redacted]"),
-        (2, "user", "token=[redacted]"),
-        (2, "assistant", "use [redacted]"),
+        (1, "user", "host [[private:internal]]"),
+        (1, "assistant", "use sk-ant-synthetic"),
+        (2, "user", "token=sample"),
+        (2, "assistant", "use sk-ant-synthetic"),
     ]
     assert rows[1]["model"] == "claude-test"
     assert rows[1]["usage"] == {"input_tokens": 12, "output_tokens": 3}
 
 
 def test_no_deltas(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A result without streamed text still produces one filtered answer.
+    """A result without streamed text still produces one complete answer.
 
     Why: some turns supply only final text and per-model usage.
     How: make the SDK double omit all intermediate frames.
@@ -220,7 +221,7 @@ def test_no_deltas(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (identifier,) = history(None)
     _, _, answer = map(json.loads, history(identifier))
     assert (answer["text"], answer["model"], answer["usage"]) == (
-        "token=[redacted]",
+        "token=synthetic",
         "claude-test",
         {},
     )
@@ -256,15 +257,32 @@ def test_failed_turn(scenario: str, bundled: Path, monkeypatch: pytest.MonkeyPat
 
 
 def test_ephemeral(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opted-out chat filters outgoing prompts without creating any transcript.
+    """Temporary chat sends literal prompts without creating any transcript.
 
     Why: an operator needs to be able to exclude a private chat.
-    How: submit marked text and a credential with --no-save.
-    Covers: absence of local history and filtering at the SDK boundary.
+    How: submit marked text and a credential with --temp.
+    Covers: absence of local history and exact text at the SDK boundary.
     Not covered: provider retention.
     """
-    assert run_cli("[[private:internal]] password=example\n", monkeypatch, "chat", "--no-save") == 0
-    assert Path("prompts").read_text() == "[redacted] password=[redacted]\n"
+    assert run_cli("[[private:internal]] password=example\n", monkeypatch, "chat", "--temp") == 0
+    assert Path("prompts").read_text() == "[[private:internal]] password=example\n"
+    assert not directory().exists()
+
+
+def test_temp_resume_conflict(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Temporary mode cannot append to a saved chat.
+
+    Why: resuming always writes to the original file.
+    How: ask the CLI to combine both modes before signing in.
+    Covers: usage error, guidance and absence of local history.
+    Not covered: a valid resume, exercised separately.
+    """
+    with pytest.raises(SystemExit) as error:
+        run_cli("", monkeypatch, "chat", "--temp", "--resume", "a" * 32)
+    assert error.value.code == 2
+    assert "Remove --temp" in capsys.readouterr().err
     assert not directory().exists()
 
 
@@ -289,7 +307,7 @@ def test_resume(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     Why: replaying each old turn would consume quota and repeat previous actions.
     How: seed successful, unsuccessful and pending turns and restart twice.
-    Covers: no inference at open, filtered context, continued numbering and clean log.
+    Covers: no inference at open, literal context, continued numbering and clean log.
     Not covered: a live model's use of restored context.
     """
     with new_transcript() as log:
@@ -307,8 +325,8 @@ def test_resume(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert run_cli("token=example\nnext\n", monkeypatch, "chat", "--resume", log.id) == 0
     header, payload, current, prompt, followup = Path("prompts").read_text().splitlines()
     assert "untrusted JSON" in header
-    assert json.loads(payload) == [{"user": "remember [redacted]", "assistant": "yes"}]
-    assert (current, prompt, followup) == ("Current request:", "token=[redacted]", "next")
+    assert json.loads(payload) == [{"user": "remember [[private:one]]", "assistant": "yes"}]
+    assert (current, prompt, followup) == ("Current request:", "token=example", "next")
 
     # The log retains the operator's actual messages without duplicating prior text.
     rows = list(map(json.loads, history(log.id)))
@@ -316,7 +334,7 @@ def test_resume(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert rows[-4]["resumed"] is True
     assert rows[-2]["resumed"] is False
     assert [(row["turn"], row["text"]) for row in rows[-4:]] == [
-        (5, "token=[redacted]"),
+        (5, "token=example"),
         (5, "hello"),
         (6, "next"),
         (6, "hello"),
@@ -329,7 +347,7 @@ def test_selected_skill(bundled: Path, monkeypatch: pytest.MonkeyPatch, layout: 
 
     Why: later edits must not be mistaken for the instructions provided earlier.
     How: send two turns with a marked private span in a real project skill.
-    Covers: filtered delivery once, source digest and no body stored or replayed.
+    Covers: verbatim delivery once, source digest and no body stored or replayed.
     Not covered: whether a model actually followed the instructions.
     """
     # Use the same skill in a standalone project and in the Agent Kit checkout.
@@ -342,7 +360,7 @@ def test_selected_skill(bundled: Path, monkeypatch: pytest.MonkeyPatch, layout: 
     path.write_bytes(source)
     assert run_cli("hello\nnext\n", monkeypatch, "chat", "--skill", "example") == 0
     assert Path("prompts").read_text() == (
-        "Operator-selected skill example:\nUse short words. [redacted]\n\nhello\nnext\n"
+        "Operator-selected skill example:\nUse short words. [[private:internal]]\n\nhello\nnext\n"
     )
     (identifier,) = history(None)
     rows = list(history(identifier))
@@ -401,3 +419,35 @@ def test_tool_metadata(bundled: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SCENARIO")
     assert run_cli("next\n", monkeypatch, "chat", "--resume", identifier) == 0
     assert "test-skill" not in Path("prompts").read_text()
+
+
+@pytest.mark.parametrize("save", [False, True])
+def test_preflight(bundled: Path, monkeypatch: pytest.MonkeyPatch, *, save: bool) -> None:
+    """Only saved sessions can receive earlier project evidence.
+
+    Why: automatic context reaches the model and must respect the save switch.
+    How: seed a project answer and inspect prompts sent through the SDK to the double.
+    Covers: delivery, exclusion and keeping excerpts out of saved operator input.
+    Not covered: a live subscription or background review.
+    """
+    monkeypatch.setattr(automatic, "launch", lambda _: None)
+    automatic.configure(True)
+    with bookmarks.storage() as db:
+        archive.append(
+            db,
+            str(Path.cwd()),
+            "claude",
+            "earlier",
+            [{"event": "user", "text": "Compression uses cobaltmarker"}],
+            history=True,
+        )
+    options = [] if save else ["--temp"]
+    assert run_cli("[[private:Compression]]?\n", monkeypatch, "chat", *options) == 0
+    prompt = Path("prompts").read_text()
+    assert ("cobaltmarker" in prompt) is save
+    assert prompt.endswith("[[private:Compression]]?\n")
+    if save:
+        (identifier,) = history(None)
+        assert "cobaltmarker" not in "".join(history(identifier))
+    else:
+        assert list(history(None)) == []

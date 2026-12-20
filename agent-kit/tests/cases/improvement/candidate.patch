@@ -1,0 +1,23 @@
+--- final
++++ candidate
+@@ -60,2 +60,2 @@
+-   Check both groups when feasible. If sampling, say what you left out.
+-   If the project list is unavailable, report the coverage gap.
++   Cover both groups when feasible. If sampling, say what you left out.
++   On older versions without the project list, report the coverage gap.
+@@ -63,7 +63,4 @@
+-   task and outcome with `tailor recall "$query" --distinct-chats`.
+-   This keeps one match per chat. Use `tailor recall "$query"` for
+-   multiple records in one chat or on older versions. A skill can be
+-   relevant even if nobody named it. Follow a distinctive identifier
+-   with `tailor recall "$identifier" --mode exact`. If results repeat,
+-   try the user's wording with `tailor recall "$query" --event user`.
+-   Look for comparable work that succeeded.
++   task and outcome with `tailor recall "$query"`. A skill can be relevant
++   even if nobody named it. Follow a distinctive identifier with
++   `tailor recall "$identifier" --mode exact`. Look for comparable work
++   that succeeded, including chats without bookmarks.
+@@ -71,2 +68 @@
+-   Follow bookmark pointers directly. Match each to its record in the
+-   chat instead of searching for the label. Inspect the constraint, choice,
++   Match each bookmark to its record and inspect the constraint, choice,

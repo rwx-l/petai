@@ -1,0 +1,22 @@
+[
+ ["user","Keep weekly backups in Stockholm for a month.","Where do we store the weekly snapshots and for how long?"],
+ ["assistant","I picked a bounded channel because an unlimited queue exhausted memory.","Why did we impose a queue limit?"],
+ ["user","All future CLI errors should go to stderr.","Should this command print failures to the standard output stream?"],
+ ["edit","+if auth.claims['aud'] != service_id: raise BadToken","Does token validation check the expected audience?"],
+ ["assistant","I assumed all production workers share a filesystem.","What assumption was made about storage on the worker fleet?"],
+ ["user","Do not email me when a build passes. Only notify on failure.","When do you want to receive CI notifications?"],
+ ["edit","+db.execute('PRAGMA busy_timeout = 2000')","How long does SQLite wait on a busy database?"],
+ ["assistant","Testing showed Safari blocks that cookie on cross-site requests.","Did we learn anything about third-party cookies in Safari?"],
+ ["question","May I delete the obsolete migration scripts?","Have we asked for permission to remove old migrations?"],
+ ["user","Every new package must support Python 3.15.","Which interpreter version should the next library target?"],
+ ["assistant","I used a deterministic seed so we can reproduce the failure.","Why is randomness fixed in the tests?"],
+ ["edit","+if retries > 4: raise RetryLimit","What retry limit did we implement?"],
+ ["user","The accessibility review must happen before production deployment.","Do we need to check accessibility prior to launch?"],
+ ["assistant","Assuming the runner is Linux, I used flock on the lock file.","Which operating system did the locking code assume?"],
+ ["assistant","I first tried polling, then switched to file system notifications to save CPU.","What alternative did we consider before watching file changes?"],
+ ["user","Use British spelling in every help screen.","What English spelling convention applies to the help text?"],
+ ["assistant","The import silently discarded a row when two customers shared a surname.","Did we ever lose customer data during an import?"],
+ ["edit","+headers['Cache-Control'] = 'no-store'","What cache policy did we set for HTTP responses?"],
+ ["assistant","I verified the manifest hash before unpacking the release archive.","How did we check the release files for corruption?"],
+ ["user","I've revoked my earlier approval to publish usage statistics.","Is publishing telemetry still allowed?"]
+]

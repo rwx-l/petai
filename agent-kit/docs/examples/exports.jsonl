@@ -1,0 +1,7 @@
+{"event":"start","schema":1,"id":"019ad17c8d1070008000000000000001","project":"example","provider":"claude","sdk":"0.2.194","at":"2026-12-18T08:00:00+00:00"}
+{"event":"user","turn":1,"text":"Use UTC for every calendar export.","resumed":false,"at":"2026-12-18T08:00:01+00:00"}
+{"event":"assistant","turn":1,"text":"I'll use UTC.","status":"completed","model":null,"usage":{},"at":"2026-12-18T08:00:02+00:00"}
+{"event":"user","turn":2,"text":"Change of plan. Ask me for the time zone for each export.","resumed":false,"at":"2026-12-18T08:01:00+00:00"}
+{"event":"assistant","turn":2,"text":"I'll check each time.","status":"completed","model":null,"usage":{},"at":"2026-12-18T08:01:01+00:00"}
+{"event":"user","turn":3,"text":"Draft the calendar export for next week.","resumed":false,"at":"2026-12-18T08:02:00+00:00"}
+{"event":"assistant","turn":3,"text":"Which time zone should I use?","status":"completed","model":null,"usage":{},"at":"2026-12-18T08:02:01+00:00"}

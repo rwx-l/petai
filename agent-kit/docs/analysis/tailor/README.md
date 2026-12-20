@@ -1,6 +1,14 @@
 # Tailor priorities
 
-**Review a correction on request.** Ask [Tailor](../../../skills/kitted-tailor/SKILL.md) whether changing a skill could help an agent avoid the same mistake. Use the current conversation or [select an excerpt from a saved transcript](../../../README.md#tailor).
+Start with the [illustrated developer guide](../../ARCHITECTURE.md)
+for the current implementation. The comparison below is a historical snapshot.
+
+**Review gaps across conversations.** [Tailor tracks gaps](../../tailor.md#track-gaps-across-chats)
+by linking evidence from chats in the same project. Ask
+[Tailor](../../../skills/kitted-tailor/SKILL.md) to assess the guidance
+when you want to review a gap. See the [review measurements](telemetry.md)
+for examples of missed matches and the [historical benchmark](bookmarks.md)
+for the earlier bookmark approach.
 
 **Next for Petai — show which project instructions reached the agent.** Start with an explicitly selected `AGENTS.md` and record its path, revision and delivery status alongside the skill. If the required rule never reached the agent, fix delivery. If the user introduced it later, update the task. Neither case warrants rewriting a shared skill.
 

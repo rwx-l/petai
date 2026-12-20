@@ -1,0 +1,4 @@
+Parser. Split input on every comma.
+Units. Strip unit suffixes and sum raw values.
+Tables. Always turn an empty cell into zero.
+Cache. Use the same cache key for every tenant.

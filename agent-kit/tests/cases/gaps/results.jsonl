@@ -1,0 +1,20 @@
+{"phase": "discovery", "case": "preference", "answer": [1], "usage": {"input": 9522, "output": 65, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "withdrawal", "answer": [3], "usage": {"input": 9571, "output": 80, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "stream", "answer": [4], "usage": {"input": 9585, "output": 85, "cached_input": 7552, "reasoning_output": 14}}
+{"phase": "discovery", "case": "idle", "answer": [], "usage": {"input": 9519, "output": 15, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "failure", "answer": [2], "usage": {"input": 9533, "output": 69, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "handoff", "answer": [], "usage": {"input": 9550, "output": 15, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "repeat", "answer": [2], "usage": {"input": 9535, "output": 102, "cached_input": 0, "reasoning_output": 10}}
+{"phase": "discovery", "case": "scopes", "answer": [1, 2], "usage": {"input": 9545, "output": 112, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "correction", "answer": [2, 2], "usage": {"input": 9554, "output": 120, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "discovery", "case": "success", "answer": [2], "usage": {"input": 9534, "output": 83, "cached_input": 0, "reasoning_output": 10}}
+{"phase": "match", "case": "0", "answer": [1, "duplicate"], "usage": {"input": 9590, "output": 28, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "1", "answer": [1, "contradiction"], "usage": {"input": 9581, "output": 30, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "2", "answer": [0, "new"], "usage": {"input": 9576, "output": 28, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "3", "answer": [1, "refinement"], "usage": {"input": 9588, "output": 29, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "4", "answer": [1, "recurrence"], "usage": {"input": 9614, "output": 29, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "5", "answer": [1, "contradiction"], "usage": {"input": 9594, "output": 30, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "6", "answer": [2, "continuation"], "usage": {"input": 9581, "output": 54, "cached_input": 0, "reasoning_output": 23}}
+{"phase": "match", "case": "7", "answer": [0, "new"], "usage": {"input": 9577, "output": 28, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "8", "answer": [1, "support"], "usage": {"input": 9592, "output": 28, "cached_input": 0, "reasoning_output": 0}}
+{"phase": "match", "case": "9", "answer": [2, "refinement"], "usage": {"input": 9592, "output": 29, "cached_input": 0, "reasoning_output": 0}}
