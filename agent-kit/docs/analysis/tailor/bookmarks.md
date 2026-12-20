@@ -1,6 +1,9 @@
 # Choosing what to bookmark
 
-The unit of review is one occasion in a conversation. An edit can
+This historical benchmark covers the retired bookmark writer. See
+[gap capture](../../tailor.md#track-gaps-across-chats) for current behaviour.
+
+The unit of review was one occasion in a conversation. An edit can
 contain twelve independent choices. Conversely, three requests for
 different filenames may contain no repeated question. An instruction
 that names every file by a common rule changes that result.

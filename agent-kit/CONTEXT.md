@@ -11,8 +11,10 @@
 | Chat | Tailor's archived copy of a session. Use its chat ID to look up evidence. |
 | Record | One visible message, structured question or edit. Numbering starts at 1 in each chat. |
 | Prefix | Everything from record 1 through a specified record, inclusive. |
-| Gap | Tailor could not reliably match a resumed conversation to its archived prefix. |
-| Bookmark | A pointer to a moment worth checking. Several choices in one reply can each get a bookmark. |
+| History gap | Tailor could not reliably match a resumed conversation to its archived prefix. |
+| Gap | A project question about one expectation or behaviour. Its evidence can span multiple chats and its history retains earlier decisions. |
+| Gap evidence | A verified quote linked to a chat and record. A copied handoff can point back to the same incident. |
+| Bookmark | A historical pointer to one moment in a conversation. Existing pointers remain readable. |
 | Anchor and focus | The saved quote location and the range shown when you open it. A focus of `[0, 4]` selects the first four characters. |
 
 ## Search
@@ -30,7 +32,7 @@
 
 | Term | What it means in Tailor |
 | --- | --- |
-| Review job | A queued request to find observations in a completed reply. It can produce zero, one or many bookmarks. |
+| Review job | A queued request to find observations in a completed reply. It can create gaps or add evidence to earlier ones. Some replies add nothing. |
 | Worker | A separate process that handles indexing and review jobs. |
 | Lease | A time-limited claim on a job. It lets another worker recover work after a crash. |
 | Checkpoint | A completed section of a long review. A retry can reuse it when the job and reviewer input match. |

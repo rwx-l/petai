@@ -3,8 +3,8 @@
 from collections.abc import Sequence
 
 import pytest
+from cases.legacy_recognition import validate
 
-from tailor.recognition import validate
 from tailor.review import Row
 
 

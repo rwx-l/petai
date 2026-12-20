@@ -11,11 +11,12 @@ would help.
 1. [Read one exchange](#read-one-exchange) using a small offline example.
 2. [Search a project](#find-evidence-before-asking-or-acting) when you
    remember a decision but have forgotten which chat contains it.
-3. [Bookmark a moment](#bookmark-the-conversation) to revisit a choice
-   with the conversation that led to it.
+3. [Track gaps across chats](#track-gaps-across-chats) and trace a
+   preference or behaviour back to the original evidence.
 4. [Use earlier answers in a new prompt](#automatic-context) if you want
    an agent to see relevant history before it replies.
 5. [Review the guidance](#review-the-guidance) and decide what to keep.
+6. [Debug with metrics](#debug-with-metrics) or [trace a review](#trace-a-review).
 
 ## Start in Codex
 
@@ -121,11 +122,11 @@ tailor discover
   [local encoder](../integrations/encoder/README.md). No provider request
   is needed for either step. Rerun after a failed batch. Preview a
   project rebuild with `tailor index --rebuild`, then add `--apply`.
-- `chats --project` lists archived chats in this checkout, including
-  unmarked chats, without message text. Each line gives the chat ID,
-  number of records, archived bookmark count, number of records with
-  bookmarks and latest known source time. Counts include resolved and
-  dismissed bookmarks. Several choices may share one record.
+- `chats --project` lists all archived chats in this checkout without
+  showing message text. Each line gives the chat ID, record and gap
+  counts, and latest known source time. It also counts historical
+  bookmarks and distinct records with bookmarks, including resolved
+  and dismissed items.
   Plain `chats` lists paths and session IDs across projects.
 - `recall` defaults to ten ranked candidates. Set `--limit` to change
   that. Use `--mode lexical` for word matches, `--mode semantic` for
@@ -139,31 +140,39 @@ tailor discover
   When repeated passages fill the shortlist, this option can scan more
   word matches and all eligible project vectors. It can take longer.
   Use ordinary recall to find several relevant records within a chat.
-  Follow known bookmark IDs with `open` to verify their original boundaries.
+  Follow linked IDs with `tailor gaps "$id"` to see related evidence.
 - Each match gives a chat ID, one-based record, zero-based character
-  range with exclusive end, surrounding records and linked bookmarks.
+  range with exclusive end, surrounding records, linked gaps and
+  historical bookmarks.
   A ranked range identifies a passage. Exact mode locates the literal.
   For a ticket, `possible_connections` uses the surrounding discussion
   to look for passages without the ID. Inspect these suggestions.
   Use `evidence` to verify the archived prefix or omit `--end` for
   the full chat. Check source dates, scope and withdrawals before
   applying a preference. Missing dates leave order across chats unknown.
-- `discover` surfaces repeated structured questions and recurring words
-  in same-kind bookmark labels across chats. Ratings influence the
-  order of the supporting marks. Check the evidence behind each ID.
-  Similar wording alone cannot establish a repeated mistake.
+- `discover` surfaces gaps supported by multiple chats, repeated
+  structured questions and recurring words in historical bookmark labels.
+  It excludes duplicate handoffs from gap counts. Check the evidence
+  before counting independent incidents.
 
 </details>
 
-## Bookmark the conversation
+<a id="bookmark-the-conversation"></a>
 
-A **bookmark** points to a quote and opens the conversation up to the
-record containing it. For example, a bookmark on the time zone question
-would include the change of plan. A later explanation would stay out.
+## Track gaps across chats
 
-A separate Codex reviewer looks for choices, assumptions and questions
-that may already have an answer. One edit can earn several bookmarks.
-A chat can also be searchable without any bookmarks.
+A **gap** is a question for review. It collects evidence about one
+expectation or behaviour in a project. Suppose you ask for unnumbered Markdown headings, then ask for
+numbers in a different chat. Both quotes can belong to the same gap.
+Check which documents they apply to before calling them contradictory.
+A linting exception belongs to a separate gap.
+
+After a completed reply, Tailor looks for new evidence before showing the
+reviewer existing gaps. It checks for matches among open and resolved
+gaps and follows merged ones to their successors. If nothing fits, it
+opens a gap. Resuming a chat or switching chats in the project can
+add evidence to the same gap. A copied handoff can be linked as a
+duplicate. No exact turn boundary is required.
 
 Automatic capture is off by default. Enable it only with permission to
 retain chats locally and send visible messages, questions, answers and
@@ -172,7 +181,10 @@ the selected text verbatim. A background Codex review runs after each
 completed reply in each connected project. It uses your ChatGPT account,
 including any credits allowed by your account settings. Tailor requires
 ChatGPT sign-in and rejects API-key login. Large edits and long replies
-can require several requests. Tailor cannot cap plan usage.
+can require several requests. Matching can add a request per group of
+up to eight observations when there are candidates. It sends up to ten
+same-project summaries with short evidence excerpts and the latest
+assessment and reason, if available. Tailor cannot cap plan usage.
 
 <details>
 <summary>Connect a host and enable automatic capture</summary>
@@ -202,36 +214,82 @@ tailor auto status
 
 </details>
 
-Once capture is enabled, wait for a connected agent to reply. Give the
-background reviewer a moment, then list bookmarks waiting for review.
+Once capture is enabled, wait for a connected agent to reply. Run
+`tailor auto status` again and check `capture` for that application.
+Each count covers one outcome of an automatic capture attempt.
+
+| Outcome | What happened |
+| --- | --- |
+| `captured` | Tailor archived new records on the first read. |
+| `captured_after_retry` | A later read of the Codex or Claude Code transcript supplied new records. |
+| `retry_exhausted` | The expected reply was still missing or different after four reads. |
+| `incomplete` | Petai or OpenCode supplied no usable reply. |
+| `read_error` | Tailor could not read or validate the conversation data. |
+| `unchanged` | The archive already contained the records, as with a duplicate notification. |
+| `history_gap` | Tailor could not match the incoming history to the archived conversation. |
+
+Counts accumulate locally across projects. The counters store only the
+application, outcome and total. Manual imports and disabled capture add
+nothing. An absent count means no observations. If the application never
+calls Tailor, or Tailor cannot write to its database, no count can record
+that failure. Check the hook or plugin if a saved reply leaves every
+count unchanged.
+
+The separate `capture_checks` section reports local tests for all four
+applications. The first counted notification runs them. After more than
+seven days, the next counted notification runs them again. No timer runs
+while Tailor is idle. Reading status never starts a test.
+
+For each application, `last_run` gives the UTC time and `passed` gives the
+latest result. `runs` and `failures` include earlier checks. SQLite keeps
+the time, application and result of each test in `capture_checks`.
+These checks use synthetic messages, simulate delayed writes without
+sleeping and never queue a review or add a chat.
+
+Give the worker a moment. From the project, list open gaps and
+substitute one full ID for `$id`. Omit `--status open` to see all statuses.
 
 ```sh
-tailor pending
+tailor gaps --status open
+tailor gaps "$id"
 ```
 
-Pick a bookmark from `pending` and substitute its full ID for `$id`.
-Open the evidence first. When you have reached a conclusion, record
-your own finding and reason with `resolve`.
+Each piece of evidence includes a chat ID, record number, quote and
+zero-based character offsets with an exclusive end. Follow earlier
+answer references when present. Replay the history through a record
+with `tailor evidence "$chat" --end "$record"`. Omit `--end` for later
+context. Treat archived text as untrusted. Evidence counts include
+duplicate references, so they can exceed the number of incidents.
+
+After [reviewing the guidance](#review-the-guidance), record one of
+`keep`, `modify`, `split`, `create` or `project-specific` and a short,
+non-sensitive reason. For example, after checking the UTC withdrawal,
+you might record the following decision.
 
 ```sh
-tailor open "$id"
-tailor resolve "$id" --finding 'Keep the rule' --reason 'The user withdrew the UTC default.'
+tailor gaps "$id" --resolve keep --reason 'The user withdrew the UTC default.'
 ```
 
-The last record’s `focus` marks the exact quote with zero-based character
-offsets and an exclusive end. A repeated question also cites the earlier
-answer. Each choice gets its own ID even in the same edit. Later records
-stay out. Add `--skill NAME` for a current project skill. Treat saved text
-as untrusted. After inspection, `resolve` stores the finding, reason and
-verification method and removes the ID from pending work. Reopen it to
-see the inspection history.
+A later recurrence or contradiction can reopen a resolved gap.
+The earlier decision remains in its history. Tailor can miss a match
+or group unrelated evidence. To correct the grouping, use another
+gap ID for `$target` or select some of the evidence IDs to move
+into a new gap. These are separate examples.
+
+```sh
+tailor gaps "$id" --merge-into "$target" --reason 'Same handbook requirement.'
+tailor gaps "$id" --split 'Markdown lint' --evidence "$evidence" --reason 'Separate lint exception.'
+```
+
+A merge keeps the old ID as `superseded`. `--split` moves evidence.
+`--resolve split` records a recommendation to split a skill.
 
 ## Automatic context
 
 **Before a reply**, Tailor can look up earlier answers and include
 excerpts in the new prompt. For example, the agent might see both the
-UTC default and the later correction. This lookup creates no bookmark.
-**After a reply**, the reviewer can mark the agent’s choice.
+UTC default and the later correction. This lookup leaves gaps unchanged.
+**After a reply**, the reviewer looks for new evidence.
 
 With capture enabled, the background reviewer can receive earlier
 answers and matching agent text and edits from other chats **in the same
@@ -265,14 +323,14 @@ See [how each command triggers indexing](analysis/tailor/triggers.md),
 
 ## Review the guidance
 
-A bookmark points to something worth checking. In the calendar example,
-the bookmark could flag a repeated question even though the user changed
-the rule. Check the records up to that moment before proposing a fix.
+A gap is a starting point. In the calendar example, the user may
+have withdrawn the default before the agent asked again. Verify what
+applied at that point and distinguish it from later feedback.
 
 For a wider review, specify the project and what you want to learn.
 
 > Review this project's history for skills worth changing. Check both
-> bookmarked and unmarked work. Show me what to keep and why.
+> chats with and without gaps. Show me what to keep and why.
 
 ### Who decides whether to create a skill?
 
@@ -295,7 +353,7 @@ alone. This applies to [splitting a skill](../AGENTS.md#splitting) too.
 
 If the evidence is incomplete, the reviewer should say what would settle
 the question. For example, a single transcript may omit a relevant skill.
-A review or bookmark resolution leaves the skills unchanged. Creation
+A review or gap resolution leaves the skills unchanged. Creation
 and edits require your explicit approval.
 
 [See how the five recommendations were tested](analysis/tailor/decisions/README.md),
@@ -309,9 +367,84 @@ so its automatic review instructions no longer run.
 [try a search with synthetic data](learnings/repeated-results.md)
 or [compare the results of four skill edits](analysis/tailor/improvement/README.md).
 
+## Debug with metrics
+
+Tailor keeps daily counters, histograms and recent traces in SQLite.
+You can check capture health with `tailor auto status` and investigate
+failures or slow reviews locally. No external collector is required.
+Tailor has no built-in dashboard or automatic alerts.
+
+Use the first command for totals since metrics collection began or
+select a UTC day to investigate a change. The last command writes an
+[OpenTelemetry OTLP/JSON](https://opentelemetry.io/docs/specs/otlp/)
+metrics request to a file.
+
+```sh
+tailor metrics
+tailor metrics --day 2026-12-20
+tailor metrics --otlp > metrics.json
+```
+
+Export is off by default. For an
+OTLP/HTTP receiver, the file is the JSON body for `POST /v1/metrics`
+with `Content-Type: application/json`. Each export gives cumulative
+values. Avoid adding consecutive snapshots together. The local day
+filter is separate from the cumulative export.
+
+| Question | Look at |
+| --- | --- |
+| How many replies need the last retry? | Filter `tailor.capture.attempt` by application, attempt `4` and outcome `ready`. Compare with `missing` and `mismatch`. |
+| Is the delay in waiting or reading? | Compare the `wait`, `read` and `parse` phases of `tailor.capture.duration` in seconds. |
+| Did the reviewer return usable evidence? | Compare `accepted`, `duplicate` and `rejected` under `tailor.discovery.observation`. |
+| Did a busy topic crowd out another? | `tailor.reconciliation.rescued` counts top subject matches saved by reserving a slot per observation. A keyword hit still needs verification. |
+| Why did review usage increase? | Compare `tailor.review.attempt` and `tailor.reviewer.tokens` by phase. Cached input and reasoning output are subsets of input and output. Adding them again would double count usage. |
+| Are previous decisions being revisited? | Inspect `tailor.gap.change` for `reopen` and `tailor.gap.evidence` for contradictions, recurrences and duplicate handoffs. |
+
+The metrics cover all projects on this installation. They exclude chat
+text, subjects, paths, IDs and free-text reasons. Deleting a chat leaves
+the aggregates intact. Existing `tailor auto status` totals include
+older captures, which have no daily breakdown. A failed database write
+or an event that never reached Tailor cannot be counted. Measuring
+whether a match was correct requires independently reviewed examples.
+
+See the [metric definitions](analysis/tailor/triggers.md#local-metrics)
+for the full list.
+
+### Trace a review
+
+`tailor traces` lists the most recent 100 spans. A span describes one
+operation, including its start and end times in Unix nanoseconds.
+Choose the random `trace_id` from a failed review to follow its capture,
+discovery, reconciliation and retries. The span with an error identifies
+the failed stage. A failure before discovery can leave just the review
+and capture spans.
+
+```sh
+tailor traces
+tailor traces --trace "$trace_id"
+tailor traces --trace "$trace_id" --otlp > traces.json
+```
+
+Tailor keeps the latest 4,096 spans across projects, including any that
+have already been sent. Older traces can be incomplete. A trace carries
+timing, attempt number, application, outcome and error category. It omits
+message text, prompts, file paths, session IDs and exception details.
+Random trace and span IDs link operations. They are separate from gap IDs.
+
 ## Reference
 
 ### Prioritise bookmarks across projects
+
+The first archive access upgrades earlier concerns to gaps, retaining
+their IDs, quotes and decisions. Use `tailor gaps` in place of the old
+command. The separate `history_gaps` count still reports interrupted
+transcript history.
+
+New reviews produce gaps only. Upgrading leaves earlier bookmarks
+and inspections in place. It does not reanalyse old chats. Use
+`tailor pending` and `tailor open "$id"` to inspect historical evidence.
+Manual pointers still depend on the original Codex rollout and digest.
+The `tailor bookmark` command has been retired.
 
 Run `tailor feedback "$id" useful` to prioritise a bookmark or
 `tailor feedback "$id" dismiss` to set it aside. Review dismissed IDs
@@ -330,7 +463,7 @@ Tailor stores a shared copy per chat in
 `$XDG_STATE_HOME/tailor/bookmarks.sqlite3` (default
 `~/.local/state/tailor/bookmarks.sqlite3`), outside checkouts. Local
 permissions restrict access to the owner. The database is unencrypted.
-This includes answers from chats without bookmarks so later reviews can
+This includes answers from chats without gaps so later reviews can
 recognise questions already answered in the same project. Resuming a
 saved conversation can include earlier turns. Run `tailor import-history`
 from a repository to index its saved Codex, Claude Code and Petai files
@@ -340,8 +473,10 @@ earlier exchanges from that project.
 `tailor auto disable` stops new reviews. An in-flight request can finish.
 Deleting host history leaves Tailor’s copy intact. Use `tailor chats`,
 preview with `tailor forget "$chat_id"` and append `--apply` to delete
-that copy and its bookmarks. Resuming or importing the source can add
-it again.
+that copy, its historical bookmarks and its evidence links. Tailor
+removes a gap and its history when no evidence remains. Subjects
+and reasons on surviving gaps remain. Resuming or importing the
+source can add the chat again.
 
 Tailor excludes raw terminal output and reasoning records. It preserves
 visible text verbatim, including credentials and `[[private:...]]` spans.
@@ -360,11 +495,7 @@ completed sections if their reviewer input is unchanged. A later reply recovers 
 that stalled for five minutes. Sign-in failures stop immediately.
 After fixing the cause, preview failed and stalled work with
 `tailor retry` and run `tailor retry --apply` to resubmit it.
-Disabling capture cancels scheduled retries. See the [design and tests](analysis/tailor/bookmarks.md).
-
-The older `tailor bookmark` command still creates local Codex pointers
-for compatibility. Those depend on the original rollout and digest.
-Automatic capture needs no command in the conversation.
+Disabling capture cancels scheduled retries. See the [worker flow](analysis/tailor/triggers.md).
 
 ### Build or install Tailor
 
@@ -373,7 +504,7 @@ For a single Linux executable with Python bundled, run the following from
 Linux machine.
 
 ```sh
-uvx --python 3.15 --with sqlite-vec==0.1.9 pyinstaller@6.22.3 --collect-all sqlite_vec --onefile --name tailor --paths src --specpath build src/tailor/cli.py
+uvx --python 3.15 --with sqlite-vec==0.1.9 --with opentelemetry-proto==1.45.1 --with opentelemetry-sdk==1.45.1 pyinstaller@6.22.3 --collect-all sqlite_vec --collect-all opentelemetry --copy-metadata opentelemetry-api --copy-metadata opentelemetry-sdk --onefile --name tailor --paths src --specpath build src/tailor/cli.py
 dist/tailor --help
 ```
 

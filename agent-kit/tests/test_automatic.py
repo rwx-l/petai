@@ -5,6 +5,7 @@ All data lives in a temporary home. No network, credentials or real model is inv
 
 import json
 import re
+import tempfile
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -12,7 +13,7 @@ from uuid import uuid4
 import pytest
 from conftest import SESSION, event
 
-from tailor import ReviewError, archive, automatic, bookmarks, hosts
+from tailor import ReviewError, archive, automatic, bookmarks, gaps, hosts
 from tailor.conversations import file_chat, opencode_messages, visible
 from tailor.project import project_root
 
@@ -39,12 +40,14 @@ for row in rows:
     for kind,word in [('assumption','Assumed'),('decision','Chose'),('repeated-question','Which timezone?')]:
         if word in row['text']:
             q=kind=='repeated-question'
-            marks.append(dict(kind=kind,record=row['record'],quote=word,answer=2 if q else 0,
+            marks.append(dict(kind='behaviour',subject=kind,label=kind,occurrence=1,
+                              record=row['record'],quote=word,answer=2 if q else 0,
                               answer_quote='UTC' if q else ''))
-print(json.dumps({'occasions':marks}))
+print(json.dumps({'observations':marks}))
 """)
     executable.chmod(0o700)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setenv("PATH", str(cli))
     automatic.configure(True)
     return tmp_path / "calls"
@@ -59,13 +62,30 @@ def wait_for_review() -> None:
     pytest.fail(automatic.status())
 
 
+def claude_line(role: str, text: str) -> str:
+    row = {
+        "sessionId": SESSION,
+        "cwd": str(Path.cwd()),
+        "type": role,
+        "message": {"content": text},
+    }
+    return json.dumps(row) + "\n"
+
+
+def claude_transcript(text: str) -> Path:
+    path = Path.home() / ".claude/projects/demo" / f"{SESSION}.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    return path
+
+
 @pytest.mark.parametrize("source", ["codex", "claude", "opencode", "petai"])
 def test_automatic_capture(source: str, reviewer: Path, rollout: Path) -> None:
     """Every host keeps the initial request and both choices after history expires.
 
     Why: silent hooks can appear to succeed while losing a turn.
     How: deliver a synthetic turn twice and inspect the worker's input and stored evidence.
-    Covers: isolated recognition, verbatim prompts, idempotence, durable context and deletion.
+    Covers: capture counts, isolated recognition, verbatim prompts, deduplication and deletion.
     Not covered: installation or live host dispatch.
     """
     reply = "Assumed sorted input. Chose a single pass."
@@ -95,22 +115,7 @@ def test_automatic_capture(source: str, reviewer: Path, rollout: Path) -> None:
             stream.write(event("agent_message", message=reply))
         hook["transcript_path"] = str(rollout)
     elif source == "claude":
-        path = Path.home() / ".claude/projects/demo" / f"{SESSION}.jsonl"
-        path.parent.mkdir(parents=True)
-        path.write_text(
-            "".join(
-                json.dumps(
-                    {
-                        "sessionId": SESSION,
-                        "cwd": str(Path.cwd()),
-                        "type": r["event"],
-                        "message": {"content": r["text"]},
-                    }
-                )
-                + "\n"
-                for r in data
-            )
-        )
+        path = claude_transcript(claude_line("user", prompt) + claude_line("assistant", reply))
         hook["transcript_path"] = str(path)
     elif source == "opencode":
         hook.update(
@@ -127,39 +132,269 @@ def test_automatic_capture(source: str, reviewer: Path, rollout: Path) -> None:
             ],
         )
     else:
-        path = Path("saved.jsonl")
+        session = SESSION.replace("-", "")
+        path = hosts.home("petai", Path.cwd()) / f"{session}.jsonl"
+        path.parent.mkdir(parents=True)
         path.write_text(
-            "".join(json.dumps(r) + "\n" for r in [{"event": "start", "id": SESSION}, *data])
+            "".join(json.dumps(r) + "\n" for r in [{"event": "start", "id": session}, *data])
         )
 
     for _ in range(2):
         if source == "petai":
-            automatic.submit(
-                Path.cwd(),
-                source,
-                SESSION,
-                file_chat(source, Path("saved.jsonl"), SESSION, Path.cwd()),
-            )
+            hosts.completed_petai(SESSION.replace("-", ""))
         else:
             hosts.completed(source, hook)
     wait_for_review()
+    assert json.loads(automatic.status())["capture"] == {source: {"captured": 1, "unchanged": 1}}
     rollout.unlink()
     assert len(reviewer.read_text().splitlines()) == 1
     assert prompt in reviewer.read_text()
+    assert reply in reviewer.read_text()
     assert "Hidden" not in reviewer.read_text()
-    first, second = map(json.loads, bookmarks.pending().splitlines())
-    assert (first["kind"], second["kind"]) == ("assumption", "decision")
-    assert first["source"] == source
-    preview = "".join(bookmarks.open_bookmark(first["id"], None))
-    assert prompt in preview
-    assert "Hidden" not in preview
-    assert json.loads(preview.splitlines()[-1])["focus"] == [0, 7]
+    with bookmarks.storage() as db:
+        first, second = gaps.inventory(db, str(Path.cwd()))
+        assert (first["subject"], second["subject"]) == ("assumption", "decision")
+        evidence = gaps.detail(db, str(Path.cwd()), str(first["id"]))["evidence"]
+        assert isinstance(evidence, list)
+        assert (evidence[0]["start"], evidence[0]["stop"], evidence[0]["quote"]) == (
+            0,
+            7,
+            "Assumed",
+        )
+        assert "Hidden" not in json.dumps(evidence)
+        assert db.execute("SELECT source FROM chats").fetchone()[0] == source
+        assert db.execute("SELECT count(*) FROM records WHERE text=?", (prompt,)).fetchone()[0] == 1
+    assert bookmarks.pending() == ""
 
     chat = json.loads(automatic.chats())["id"]
     assert json.loads(automatic.forget(chat, apply=False))["deleted"] is False
-    assert bookmarks.pending()
+    with bookmarks.storage() as db:
+        assert len(gaps.inventory(db, str(Path.cwd()))) == 2
     automatic.forget(chat, apply=True)
+    with bookmarks.storage() as db:
+        assert gaps.inventory(db, str(Path.cwd())) == []
     assert (automatic.chats(), bookmarks.pending()) == ("", "")
+
+
+@pytest.mark.parametrize("source", ["codex", "claude"])
+@pytest.mark.parametrize("final", ["Done.", "Remove that name.", None])
+def test_automatic_capture_late_reply(
+    source: str, final: str | None, reviewer: Path, rollout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reply completed during the last wait still reaches the archive.
+
+    Why: the transcript may still end with the prompt, even one identical to the reply.
+    How: finish a partial line after half a second on a simulated clock.
+    Covers: both file integrations, optional reply comparison and a single recovery count.
+    Not covered: real application timing or a permanently incomplete transcript.
+    """
+    reply = final or "Done."
+    path = rollout
+    line = event("agent_message", message=reply)
+    if source == "claude":
+        path = claude_transcript(claude_line("user", "Remove that name."))
+        line = claude_line("assistant", reply)
+
+    # The host has written everything except the final newline.
+    with path.open("a") as stream:
+        stream.write(line[:-1])
+    elapsed = 0.0
+
+    def flush(delay: float) -> None:
+        nonlocal elapsed
+        elapsed += delay
+        if elapsed >= 0.5:
+            with path.open("a") as stream:
+                stream.write("\n")
+
+    hook: dict[str, object] = {
+        "hook_event_name": "Stop",
+        "cwd": str(Path.cwd()),
+        "session_id": SESSION,
+        "transcript_path": str(path),
+    }
+    if final is not None:
+        hook["last_assistant_message"] = final
+    with monkeypatch.context() as clock:
+        clock.setattr(time, "sleep", flush)
+        hosts.completed(source, hook)
+
+    # The reviewer must see both records, even when their text is identical.
+    assert json.loads(automatic.status())["chats"] == {source: 1}
+    wait_for_review()
+    assert json.loads(automatic.status())["capture"] == {source: {"captured_after_retry": 1}}
+    review = json.loads(reviewer.read_text())
+    rows = json.loads(review[review.index('{"first_new"') :])["records"]
+    assert [(r["event"], r["text"]) for r in rows[-2:]] == [
+        ("user", "Remove that name."),
+        ("assistant", reply),
+    ]
+
+
+@pytest.mark.parametrize("source", ["codex", "claude", "opencode", "petai"])
+def test_automatic_capture_missing_reply(
+    source: str, reviewer: Path, rollout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A notification without a usable reply counts once and starts no work.
+
+    Why: a lost reply otherwise looks like an idle application.
+    How: deliver incomplete history twice and once more after disabling capture.
+    Covers: exhausted retries, incomplete direct input, opt-out and aggregate counts.
+    Not covered: notifications lost before Tailor runs.
+    """
+    hook: dict[str, object] = {
+        "hook_event_name": "Stop",
+        "session_id": SESSION,
+        "cwd": str(Path.cwd()),
+        "last_assistant_message": "Missing reply",
+        "transcript_path": str(rollout),
+    }
+    session = SESSION.replace("-", "")
+    if source == "claude":
+        # An older assistant reply is no substitute for the expected one.
+        path = claude_transcript(claude_line("assistant", "Earlier reply"))
+        hook["transcript_path"] = str(path)
+    elif source == "opencode":
+        hook.update(session_id="ses_demo", messages=[{"type": "user", "text": "Hello"}])
+    elif source == "petai":
+        path = hosts.home("petai", Path.cwd()) / f"{session}.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"event": "start", "id": session}) + "\n")
+
+    # Each enabled notification contributes one outcome regardless of read attempts.
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    for enabled in (True, True, False):
+        automatic.configure(enabled)
+        if source == "petai":
+            hosts.completed_petai(session)
+        else:
+            hosts.completed(source, hook)
+    status = json.loads(automatic.status())
+    outcome = "retry_exhausted" if source in ("codex", "claude") else "incomplete"
+    assert status["capture"] == {source: {outcome: 2}}
+    assert status["chats"] == status["reviews"] == {}
+    assert not reviewer.exists()
+
+
+def test_automatic_capture_unreadable_history(reviewer: Path, rollout: Path) -> None:
+    """An unavailable transcript is distinguishable from a slow final write.
+
+    Why: retries cannot recover deleted history.
+    How: remove a valid transcript just before the notification arrives.
+    Covers: a separate count with no file name, session or reply text in status.
+    Not covered: failures of the local database itself.
+    """
+    rollout.unlink()
+    hook: dict[str, object] = {
+        "hook_event_name": "Stop",
+        "session_id": SESSION,
+        "cwd": str(Path.cwd()),
+        "transcript_path": str(rollout),
+        "last_assistant_message": "Private reply",
+    }
+    with pytest.raises(FileNotFoundError):
+        hosts.completed("codex", hook)
+    status = automatic.status()
+    assert json.loads(status)["capture"] == {"codex": {"read_error": 1}}
+    assert SESSION not in status
+    assert "Private reply" not in status
+    assert not reviewer.exists()
+
+
+def test_automatic_capture_checks_when_overdue(
+    reviewer: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One capture checks all four readers only after more than seven days.
+
+    Why: local installations can be idle for weeks or see many deliveries together.
+    How: move a clock across the deadline between incomplete OpenCode notifications.
+    Covers: first use, exact boundary, idle time, opt-out, stored results and isolation.
+    Not covered: a host that never sends a notification.
+    """
+    now = 1_735_689_600  # 2025-01-01 UTC
+    monkeypatch.setattr(time, "time", lambda: now)
+    hook: dict[str, object] = {
+        "hook_event_name": "Stop",
+        "session_id": "ses_test",
+        "cwd": str(Path.cwd()),
+        "messages": [],
+    }
+    assert json.loads(automatic.status())["capture_checks"] == {}
+
+    # No synthetic conversations or review jobs should be saved.
+    hosts.completed("opencode", hook)
+    first = {
+        source: {"last_run": "2025-01-01T00:00:00Z", "passed": True, "runs": 1, "failures": 0}
+        for source in ("codex", "claude", "opencode", "petai")
+    }
+    assert json.loads(automatic.status())["capture_checks"] == first
+    now += 7 * 86400
+    hosts.completed("opencode", hook)
+    assert json.loads(automatic.status())["capture_checks"] == first
+
+    # Status and disabled hosts leave overdue checks alone until capture resumes.
+    now += 1
+    automatic.configure(False)
+    hosts.completed("opencode", hook)
+    assert json.loads(automatic.status())["capture_checks"] == first
+    automatic.configure(True)
+    hosts.completed("opencode", hook)
+    status = json.loads(automatic.status())
+    assert status["capture_checks"] == {
+        source: {**result, "last_run": "2025-01-08T00:00:01Z", "runs": 2}
+        for source, result in first.items()
+    }
+    assert status["capture"] == {"opencode": {"incomplete": 3}}
+    assert status["chats"] == status["reviews"] == {}
+    assert not reviewer.exists()
+
+
+def test_automatic_capture_check_failure(
+    reviewer: Path, rollout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed synthetic check leaves the real capture intact and remains in the totals.
+
+    Why: a local test failure must not cost someone their saved reply.
+    How: use a file as the temporary directory, then allow another run eight days later.
+    Covers: independent results, recovery, failure history and duplicate delivery.
+    Not covered: a failure writing the metrics database itself.
+    """
+    with rollout.open("a") as stream:
+        stream.write(event("agent_message", message="Done."))
+    hook: dict[str, object] = {
+        "hook_event_name": "Stop",
+        "session_id": SESSION,
+        "cwd": str(Path.cwd()),
+        "transcript_path": str(rollout),
+        "last_assistant_message": "Done.",
+    }
+    # Only the file-based samples need a temporary directory.
+    now = 1_735_689_600
+    monkeypatch.setattr(time, "time", lambda: now)
+    with monkeypatch.context() as blocked:
+        blocked.setattr(tempfile, "tempdir", str(rollout))
+        hosts.completed("codex", hook)
+    wait_for_review()
+    checks = json.loads(automatic.status())["capture_checks"]
+    assert {source: row["passed"] for source, row in checks.items()} == {
+        "codex": False,
+        "claude": False,
+        "opencode": True,
+        "petai": False,
+    }
+
+    # A new result supersedes the failure without deleting its measurement.
+    now += 8 * 86400
+    hosts.completed("codex", hook)
+    status = json.loads(automatic.status())
+    assert status["capture_checks"]["codex"] == {
+        "last_run": "2025-01-09T00:00:00Z",
+        "passed": True,
+        "runs": 2,
+        "failures": 1,
+    }
+    assert status["capture"] == {"codex": {"captured": 1, "unchanged": 1}}
+    assert status["reviews"] == {"done": 1}
 
 
 def test_project_context(reviewer: Path) -> None:
@@ -167,7 +402,7 @@ def test_project_context(reviewer: Path) -> None:
 
     Why: a similarly worded chat in a different project must stay private.
     How: import two chats locally and queue the same question from a third.
-    Covers: project isolation, no model call for import and an earlier answer on open.
+    Covers: project isolation, no capture count or model call for import and an earlier answer.
     Not covered: semantic selection by the live model.
     """
     for project, text in [(Path.cwd(), "UTC"), (Path.cwd().parent, "Other project")]:
@@ -184,6 +419,7 @@ def test_project_context(reviewer: Path) -> None:
                 history=True,
             )
     assert not reviewer.exists()
+    assert json.loads(automatic.status())["capture"] == {}
     rows: list[dict[str, object]] = [
         {"event": "user", "text": "Export again."},
         {"event": "assistant", "text": "Which timezone?"},
@@ -191,9 +427,10 @@ def test_project_context(reviewer: Path) -> None:
     automatic.submit(Path.cwd(), "codex", SESSION, rows)
     wait_for_review()
     assert "Other project" not in reviewer.read_text()
-    mark = json.loads(bookmarks.pending())
-    preview = "".join(bookmarks.open_bookmark(mark["id"], None))
-    assert json.loads(preview.splitlines()[-1])["earlier_answer"]["text"] == "UTC"
+    with bookmarks.storage() as db:
+        note = db.execute("""SELECT r.text FROM gap_evidence e JOIN records r
+                             ON r.chat=e.answer_chat AND r.n=e.answer_n""").fetchone()
+        assert note["text"] == "UTC"
 
 
 def test_disabled(reviewer: Path) -> None:
@@ -344,9 +581,13 @@ def test_first_turn_question(reviewer: Path, rollout: Path) -> None:
     rows = file_chat("codex", rollout, SESSION, Path.cwd())
     automatic.submit(Path.cwd(), "codex", SESSION, rows)
     wait_for_review()
-    marks = [json.loads(line) for line in bookmarks.pending().splitlines()]
-    assert [m["kind"] for m in marks] == ["assumption", "decision"]
-    assert "Chose one pass" not in "".join(bookmarks.open_bookmark(marks[0]["id"], None))
+    with bookmarks.storage() as db:
+        first, second = gaps.inventory(db, str(Path.cwd()))
+        assert (first["subject"], second["subject"]) == ("assumption", "decision")
+        assert "Chose one pass" not in json.dumps(
+            gaps.detail(db, str(Path.cwd()), str(first["id"]))
+        )
+        assert db.execute("SELECT count(*) FROM gap_evidence").fetchone()[0] == 2
 
 
 def test_question_answers() -> None:

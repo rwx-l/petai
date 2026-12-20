@@ -117,11 +117,12 @@ def test_long_chat_paraphrase(rollout: Path, monkeypatch: pytest.MonkeyPatch) ->
         assert rows[0]["other_chat"] == rows[1]["other_chat"]
         assert len(rows) < len(history)
         answer = next(n for n, r in enumerate(rows, 1) if r["text"] == "Ride a bike.")
-        return [Occasion("repeated-question", first, 0, 15, answer, "Transport")]
+        return [Occasion("behaviour", first, 0, 15, answer, "Transport", "Travel")]
 
     monkeypatch.setattr(automatic, "recognise", review)
     automatic.process(job)
     assert len(requests) == 1
-    mark = json.loads(bookmarks.pending())
-    output = "".join(bookmarks.open_bookmark(mark["id"], None))
-    assert json.loads(output.splitlines()[-1])["earlier_answer"] == 3
+    with bookmarks.storage() as db:
+        result = db.execute("SELECT chat,answer_chat,answer_n FROM gap_evidence").fetchone()
+        assert result["chat"] == result["answer_chat"]
+        assert result["answer_n"] == 3

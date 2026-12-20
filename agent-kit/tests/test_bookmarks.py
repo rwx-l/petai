@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from conftest import SESSION, event
+from legacy import bookmark as seed_pointer
 
 from tailor.cli import main
 
@@ -45,8 +46,8 @@ def test_conversation_context(
     with rollout.open("a") as stream:
         stream.write(event("agent_message", message=explanation))
     note = "The example and privacy requirements conflict."
-    assert run(monkeypatch, "bookmark", kind, note) == 0
-    assert run(monkeypatch, "bookmark", "friction", "Two rules conflict.") == 0
+    seed_pointer(kind, note)
+    seed_pointer("friction", "Two rules conflict.")
 
     # Only the first note should identify this point, even after work continues.
     with rollout.open("a") as stream:
@@ -78,10 +79,10 @@ def test_each_choice(
     choices.append(("assumption", "Assumed a missing field is empty."))
     for kind, note in choices:
         for _ in range(2):
-            assert run(monkeypatch, "bookmark", kind, note) == 0
+            seed_pointer(kind, note)
     with rollout.open("a") as stream:
         stream.write(event("agent_message", message="Next schema."))
-    assert run(monkeypatch, "bookmark", *choices[0]) == 0
+    seed_pointer(*choices[0])
     assert capsys.readouterr() == ("", "")
 
     # All original IDs retain the earlier conversation. Only the last sees the new schema.
@@ -128,7 +129,7 @@ def test_preserve_old_inspections(
     # A new report can call for the same choice.
     with rollout.open("a") as stream:
         stream.write(event("agent_message", message="New report."))
-    assert run(monkeypatch, "bookmark", "decision", "Use roles") == 0
+    seed_pointer("decision", "Use roles")
     assert run(monkeypatch, "open", "old") == 0
     output = capsys.readouterr().out
     assert "New report." not in output
@@ -151,12 +152,12 @@ def test_lifecycle(
     """
     note = "A private name was included."
     for observation in (note, "The draft contained a name."):
-        assert run(monkeypatch, "bookmark", "correction", observation) == 0
+        seed_pointer("correction", observation)
     with rollout.open("a") as stream:
         stream.write(event("task_complete") + event("task_started"))
         stream.write(event("user_message", message="Distinctive follow-up."))
-    assert run(monkeypatch, "bookmark", "correction", note) == 0
-    assert run(monkeypatch, "bookmark", "decision", "The audience changed.") == 0
+    seed_pointer("correction", note)
+    seed_pointer("decision", "The audience changed.")
     assert capsys.readouterr() == ("", "")
 
     # A later process only needs the metadata to list pending work.
@@ -235,7 +236,7 @@ def test_skip_capture(
         case "link":
             state.parent.parent.mkdir()
             state.parent.symlink_to(Path.cwd())
-    assert run(monkeypatch, "bookmark", "friction", "Instructions disagree.") == 0
+    seed_pointer("friction", "Instructions disagree.")
     assert capsys.readouterr() == ("", "")
     assert not state.exists()
     assert list(Path.cwd().iterdir()) == [Path.cwd() / ".git"]
@@ -251,7 +252,7 @@ def test_invalid_evidence(
     Covers: the command fails, leaves the item pending and hides the replacement.
     Not covered: loss of a file after resolution, covered in test_lifecycle.
     """
-    assert run(monkeypatch, "bookmark", "discovery", "Confirmed the limit.") == 0
+    seed_pointer("discovery", "Confirmed the limit.")
     assert run(monkeypatch, "pending") == 0
     metadata = capsys.readouterr().out
     identifier = json.loads(metadata)["id"]
@@ -280,7 +281,7 @@ def test_list_from_home(
     """
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("XDG_STATE_HOME")
-    assert run(monkeypatch, "bookmark", "friction", "Two instructions conflict.") == 0
+    seed_pointer("friction", "Two instructions conflict.")
     monkeypatch.chdir(tmp_path)
     assert run(monkeypatch, "pending") == 0
     assert json.loads(capsys.readouterr().out)["kind"] == "friction"
@@ -290,13 +291,17 @@ def test_nonblocking_config(rollout: Path, state: Path) -> None:
     """An unreadable project configuration cannot stall the task.
 
     Why: opening a named pipe normally waits for a writer.
-    How: start a separate CLI process with a pipe in place of config.toml.
+    How: run the legacy capture fixture in a separate process with a pipe in place of config.toml.
     Covers: bounded execution, silent success and no persisted bookmark.
     Not covered: slow regular files on network storage.
     """
     Path(".codex").mkdir()
     os.mkfifo(".codex/config.toml")
-    command = [sys.executable, "-m", "tailor.cli", "bookmark", "correction", "A name appeared."]
+    command = [
+        sys.executable,
+        "-c",
+        f"import sys;sys.path.insert(0,{str(Path(__file__).parent)!r});from legacy import bookmark;bookmark('correction','A name appeared.')",
+    ]
     result = subprocess.run(  # noqa: S603  # fixed arguments to the test interpreter, no shell
         command, timeout=5, capture_output=True, check=True
     )
@@ -320,14 +325,14 @@ def test_global_ratings(
         return [json.loads(line)["id"] for line in capsys.readouterr().out.splitlines()]
 
     for label in ["Retry interval", "Header colour"]:
-        assert run(monkeypatch, "bookmark", "decision", label) == 0
+        seed_pointer("decision", label)
     keep, skip = listing()
     assert run(monkeypatch, "feedback", keep, "useful") == 0
     assert run(monkeypatch, "feedback", skip, "dismiss") == 0
     with closing(sqlite3.connect(state)) as db, db:
         db.execute("UPDATE bookmarks SET project='elsewhere'")
     for label in ["Header background colour", "Database storage", "Retry interval length"]:
-        assert run(monkeypatch, "bookmark", "decision", label) == 0
+        seed_pointer("decision", label)
     assert listing("dismissed") == [skip]
     assert run(monkeypatch, "open", skip) == 0
     assert "Keep names private." in capsys.readouterr().out

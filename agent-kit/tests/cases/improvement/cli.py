@@ -5,8 +5,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from tailor import archive, automatic, bookmarks, index, memory, search
-from tailor.recognition import Occasion
+from tailor import archive, bookmarks, index, memory, search
 from tailor.review import Row
 
 HERE = Path(__file__).parent
@@ -44,16 +43,21 @@ def seed(db: sqlite3.Connection) -> None:
         db.commit()
         archive.append(db, project, "codex", session, rows, history=True)
         if label:
-            job = db.execute(
-                "SELECT *,id AS chat,'2026' AS created FROM chats WHERE id=?", (session,)
-            ).fetchone()
             kind = "repeated-question" if role == "question" else "decision"
-            automatic.store_mark(db, job, Occasion(kind, 5, 0, len(action), 0, label), {}, 0)
-            db.execute("UPDATE bookmarks SET id=? WHERE session=?", ("b" + session, session))
             db.execute(
-                "UPDATE anchors SET id=? WHERE id NOT IN (SELECT id FROM bookmarks)",
-                ("b" + session,),
+                """INSERT INTO bookmarks SELECT ?, '2026', ?, 'codex', ?, ?, ?, ?, 5, digest
+                           FROM records WHERE chat=? AND n=5""",
+                (
+                    "b" + session,
+                    project,
+                    session,
+                    kind,
+                    f"{label} (codex 5, 1-{len(action)})",
+                    "archive:" + session,
+                    session,
+                ),
             )
+            db.execute("INSERT INTO anchors VALUES (?,0,?,NULL,NULL)", ("b" + session, len(action)))
         db.commit()
 
 

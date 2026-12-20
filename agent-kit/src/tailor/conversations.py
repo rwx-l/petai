@@ -2,9 +2,11 @@
 
 import json
 import re
+import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from tailor import metrics
 from tailor.project import project_root
 from tailor.review import Row, codex, obj, parts
 from tailor.rollout import check_history, read_bytes
@@ -177,7 +179,11 @@ def codex_turn(data: list[Row]) -> list[Row]:
 
 
 def complete_records(source: str, path: Path) -> list[Row]:
+    started = time.monotonic()
     raw = read_bytes(path)
+    read = time.monotonic()
+    size = "lt_64KiB" if len(raw) < 65536 else "lt_1MiB" if len(raw) < 1048576 else "ge_1MiB"
+    metrics.note("capture.duration", read - started, phase="read", size=size)
     complete = raw[: raw.rfind(b"\n") + 1]
     data = []
     for line in complete.splitlines():
@@ -192,6 +198,7 @@ def complete_records(source: str, path: Path) -> list[Row]:
         ):
             continue
         data.append(obj(json.loads(line)))
+    metrics.note("capture.duration", time.monotonic() - read, phase="parse", size=size)
     return data
 
 

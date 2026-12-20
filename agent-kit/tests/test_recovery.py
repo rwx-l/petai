@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import SESSION
 
-from tailor import archive, automatic, bookmarks
+from tailor import archive, automatic, bookmarks, traces
 from tailor.recognition import Occasion
 from tailor.review import Row
 
@@ -37,7 +37,7 @@ def test_recover(job: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
     Why: the host can exit between the claim and the provider response.
     How: expire a lease, simulate a timeout and replay both deliveries.
-    Covers: exclusivity, backoff, eventual success and one durable bookmark.
+    Covers: exclusivity, backoff, eventual success and one durable gap.
     Not covered: whether a provider bills a lost response.
     """
     calls = []
@@ -46,7 +46,7 @@ def test_recover(job: str, monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append(rows)
         if len(calls) == 1:
             raise subprocess.TimeoutExpired("codex", 180)
-        return [Occasion("decision", 1, 0, 5, 0, "Picked a colour")]
+        return [Occasion("behaviour", 1, 0, 5, 0, "Picked a colour", "Colour choice")]
 
     monkeypatch.setattr(automatic, "recognise", review)
     monkeypatch.setattr(automatic.time, "sleep", expire)
@@ -57,7 +57,14 @@ def test_recover(job: str, monkeypatch: pytest.MonkeyPatch) -> None:
     automatic.run_review(job, 1)
     automatic.work(job)
     assert len(calls) == 2
-    assert json.loads(bookmarks.pending())["kind"] == "decision"
+    with bookmarks.storage() as db:
+        assert list(map(tuple, db.execute("SELECT kind FROM gap_evidence"))) == [("behaviour",)]
+        events = traces.read(db)
+        assert len({s["trace_id"] for s in events}) == 1
+        reviews = [
+            (s["attempt"], s["outcome"], s["error"]) for s in events if s["name"] == "tailor.review"
+        ]
+        assert reviews == [(3, "done", ""), (2, "retry", "timeout")]
     assert json.loads(automatic.status())["reviews"] == {"done": 1}
 
 

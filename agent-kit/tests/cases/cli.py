@@ -6,8 +6,10 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
+from legacy_recognition import recognise
+
 from tailor import archive
-from tailor.recognition import Occasion, recognise
+from tailor.recognition import Occasion
 from tailor.review import Row
 
 HERE = Path(__file__).parent

@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from tailor import archive, automatic, bookmarks, cli, index, memory, search, semantic
-from tailor.recognition import Occasion
 from tailor.review import Row
 
 
@@ -39,15 +38,34 @@ def test_project_chats(
             "SELECT *,id AS chat,'2026' AS created FROM chats WHERE session='marked'"
         ).fetchone()
         for start, end, label in [(1, 5, "Name"), (8, 10, "Value")]:
-            automatic.store_mark(db, job, Occasion("decision", 1, start, end, 0, label), {}, 0)
+            db.execute(
+                """INSERT INTO bookmarks SELECT ?, '2026', ?, 'codex', 'marked',
+                        'decision', ?, ?, 1, digest FROM records WHERE chat=? AND n=1""",
+                (label, root, label, "archive:" + job["chat"], job["chat"]),
+            )
+            db.execute("INSERT INTO anchors VALUES (?,?,?,NULL,NULL)", (label, start, end))
         silent = db.execute("SELECT id FROM chats WHERE session='silent'").fetchone()[0]
 
     # Exact output excludes paths, labels, raw sessions and the foreign chat.
     monkeypatch.setattr(sys, "argv", ["tailor", "chats", "--project"])
     assert cli.main() == 0
     assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [
-        {"chat": job["chat"], "records": 1, "bookmarks": 2, "marked_records": 1, "latest": None},
-        {"chat": silent, "records": 1, "bookmarks": 0, "marked_records": 0, "latest": None},
+        {
+            "chat": job["chat"],
+            "records": 1,
+            "gaps": 0,
+            "bookmarks": 2,
+            "marked_records": 1,
+            "latest": None,
+        },
+        {
+            "chat": silent,
+            "records": 1,
+            "gaps": 0,
+            "bookmarks": 0,
+            "marked_records": 0,
+            "latest": None,
+        },
     ]
 
 

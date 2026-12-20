@@ -2,13 +2,15 @@
 
 import hashlib
 import json
+import logging
 import re
 import sqlite3
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from uuid import uuid7
 
-from tailor import ReviewError, gaps, index, search, semantic
+from tailor import ReviewError, capture, gaps, index, metrics, search, semantic, traces
 from tailor.review import Row, prepare
 
 
@@ -47,6 +49,44 @@ def initialise_archive(db: sqlite3.Connection) -> None:
     # ALTER TABLE validates existing search triggers, which need vec0 loaded.
     index.initialise(db)
     gaps.initialise(db)
+    try:
+        initialise_telemetry(db)
+    except sqlite3.Error:
+        logging.getLogger(__name__).warning("Telemetry storage unavailable.")
+
+
+def initialise_telemetry(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE IF NOT EXISTS capture_counts (
+        source TEXT, outcome TEXT, total INTEGER, PRIMARY KEY(source, outcome)
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS capture_checks (
+        checked_at INTEGER, source TEXT, passed INTEGER, PRIMARY KEY(checked_at, source)
+    )""")
+    metrics.initialise(db)
+    traces.initialise(db)
+
+
+def count_capture(
+    db: sqlite3.Connection, source: str, outcome: str, job: str | None = None
+) -> None:
+    when = time.time_ns()
+    metrics.defer(lambda: save_capture(db, source, outcome, when, job))
+
+
+def save_capture(
+    db: sqlite3.Connection, source: str, outcome: str, when: int, job: str | None
+) -> None:
+    counted = db.execute(
+        """INSERT INTO capture_counts SELECT ?,?,1 FROM automatic WHERE enabled=1
+           ON CONFLICT(source,outcome) DO UPDATE SET total=total+1""",
+        (source, outcome),
+    )
+    if counted.rowcount:
+        metrics.enqueue(db, when, "capture", 1, {"source": source, "outcome": outcome})
+        metrics.flush(db, source)
+        traces.capture(db, job, source, outcome, when)
+        with metrics.pending.set(None):
+            capture.check_due(db)
 
 
 def digests(rows: list[Row]) -> Iterator[str]:
@@ -71,6 +111,14 @@ def reply_start(rows: list[Row]) -> int:
             else:
                 start = i + 1
     return start
+
+
+def first_discovery_record(rows: list[Row]) -> int:
+    # The first prompt can itself establish an expectation.
+    first = reply_start(rows)
+    if first > 1 and rows[first - 2]["event"] == "user":
+        return first - 1
+    return first
 
 
 def link_answers(db: sqlite3.Connection, chat: str, rows: list[Row]) -> None:
@@ -144,6 +192,7 @@ def append(
     rows: list[Row],
     *,
     history: bool = False,
+    retried: bool = False,
 ) -> str | None:
     """Serialise duplicate hook deliveries before queueing any billable work."""
     if not rows:
@@ -160,11 +209,15 @@ def append(
     ).fetchone()[0]
     aligned = align(db, chat, rows)
     if aligned is None:
+        if not history:
+            count_capture(db, source, "history_gap")
         return None
     count, rows, hashes = aligned
     link_answers(db, chat, rows)
     index.dates(db, chat, rows)
     if count == len(rows):
+        if not history:
+            count_capture(db, source, "unchanged")
         return None
     db.executemany(
         "INSERT INTO records VALUES (?,?,?,?,?)",
@@ -176,13 +229,14 @@ def append(
     index.add(db, chat, count + 1)
     if history:
         return None
+    job = uuid7().hex
+    count_capture(db, source, "captured_after_retry" if retried else "captured", job)
     # A newly enabled hook can see earlier turns. Only classify the completed reply.
     first = count + 1
     if count == 0:
-        first = reply_start(rows)
+        first = first_discovery_record(rows)
     if first > len(rows):
         return None
-    job = uuid7().hex
     db.execute(
         """INSERT INTO reviews(id,chat,first,last,created,status) VALUES (?,?,?,?,?, 'queued')""",
         (job, chat, first, len(rows), datetime.now(UTC).isoformat()),

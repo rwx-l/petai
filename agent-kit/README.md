@@ -48,7 +48,9 @@ a skill](docs/tailor.md#who-decides-whether-to-create-a-skill), or explain
 why a rule belongs in this project. You approve any changes.
 
 The optional [Tailor CLI](docs/tailor.md) lets you revisit saved
-conversations, search across chats and bookmark decisions.
+conversations, search across chats and track gaps. You can
+[check capture and review performance locally](docs/tailor.md#debug-with-metrics)
+without an external monitoring service.
 
 ## Use a skill in another project
 

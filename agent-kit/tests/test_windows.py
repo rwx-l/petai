@@ -24,7 +24,7 @@ def test_reconnect(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     Why: the original context must survive host compaction, including delayed answers.
     How: offer a rewritten prefix, an incomplete overlap, a valid suffix and a retry.
-    Covers: safe refusal, recovery, linked prompts, stable digests and no replay.
+    Covers: safe refusal, cumulative gap counts, recovery, linked prompts and no replay.
     Not covered: a host replacing all history with a summary.
     """
     monkeypatch.setenv("HOME", str(rollout.parent))
@@ -41,6 +41,7 @@ def test_reconnect(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         {"event": "assistant", "text": "Chose gzip."},
     ]
     submit(before, history=True)
+    assert json.loads(automatic.status())["capture"] == {}
     assert submit([{"event": "user", "text": "Changed."}, *before[1:], *tail]) is None
     assert submit(before[-1:] + tail) is None
     assert json.loads(automatic.status())["history_gaps"] == 1
@@ -50,6 +51,9 @@ def test_reconnect(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert submit(compact) is None
     assert submit(before) is None
     assert json.loads(automatic.status())["history_gaps"] == 0
+    assert json.loads(automatic.status())["capture"] == {
+        "claude": {"captured": 1, "history_gap": 2, "unchanged": 2}
+    }
     with bookmarks.storage() as db:
         row = db.execute("SELECT * FROM reviews").fetchone()
         assert (row["first"], row["last"]) == (6, 7)
@@ -58,17 +62,21 @@ def test_reconnect(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def review(rows: list[Row], first: int) -> list[Occasion]:
         assert first == 6
         assert rows[5]["in_reply_to"] == 4
-        return [Occasion("decision", 7, 6, 10, 0, "Choose compression")]
+        return [Occasion("behaviour", 7, 6, 10, 0, "Choose compression", "Compression")]
 
     monkeypatch.setattr(automatic, "recognise", review)
     automatic.process(job)
-    mark = json.loads(bookmarks.pending())
-    preview = "".join(bookmarks.open_bookmark(mark["id"], None))
-    assert "Initial request" in preview
-    assert "Changed." not in preview
-    bookmarks.feedback(mark["id"], "dismiss")
+    with bookmarks.storage() as db:
+        evidence = db.execute("SELECT chat,n FROM gap_evidence").fetchone()
+        assert (evidence["chat"], evidence["n"]) == (row["chat"], 7)
+        preview = json.dumps(
+            archive.read(db, row["chat"], 7, list(archive.digests(before + tail))[-1])
+        )
+        assert "Initial request" in preview
+        assert "Changed." not in preview
     automatic.forget(row["chat"], apply=True)
     with bookmarks.storage() as db:
+        assert not db.execute("SELECT * FROM gap_evidence").fetchall()
         assert not db.execute("SELECT * FROM feedback").fetchall()
 
 
@@ -142,7 +150,7 @@ def test_resume_parts(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         if len(calls) == 2:
             raise OSError
         done.append(str(rows[first - 1]["text"]))
-        return [Occasion("decision", first, 1, 2, 0, "Name variable")]
+        return [Occasion("behaviour", first, 1, 2, 0, "Name variable", "Naming")]
 
     def resume(seconds: int) -> None:
         assert bookmarks.pending() == ""
@@ -154,15 +162,17 @@ def test_resume_parts(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     automatic.process(job)
     assert calls == [1, 2, 2, 3]
     assert "".join(done) == body
-    for part, line in enumerate(bookmarks.pending().splitlines()):
-        preview = "".join(bookmarks.open_bookmark(json.loads(line)["id"], None))
-        final = json.loads(preview.splitlines()[-1])
-        start = sum(map(len, done[:part])) + 1
-        assert final["focus"] == [start, start + 1]
-        assert final["text"] == body
     with bookmarks.storage() as db:
+        results = db.execute("""SELECT e.start,e.stop,r.text FROM gap_evidence e
+                               JOIN records r USING(chat,n) ORDER BY e.start""").fetchall()
+        assert len(results) == len(done)
+        for part, result in enumerate(results):
+            start = sum(map(len, done[:part])) + 1
+            assert (result["start"], result["stop"]) == (start, start + 1)
+            assert result["text"] == body
         assert not db.execute("SELECT * FROM checkpoints").fetchall()
-        assert db.execute("SELECT count(*) FROM bookmarks").fetchone()[0] == len(done)
+        assert db.execute("SELECT count(*) FROM skill_gaps").fetchone()[0] == 1
+        assert db.execute("SELECT count(*) FROM bookmarks").fetchone()[0] == 0
 
 
 def test_stop_mid_review(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -183,7 +193,7 @@ def test_stop_mid_review(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None
         if len(calls) == 2:
             automatic.configure(False)
             automatic.configure(True)
-        return [Occasion("decision", first, 0, 1, 0, "Choose value")]
+        return [Occasion("behaviour", first, 0, 1, 0, "Choose value", "Defaults")]
 
     monkeypatch.setattr(automatic, "recognise", review)
     automatic.process(job)
@@ -191,4 +201,5 @@ def test_stop_mid_review(rollout: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert bookmarks.pending() == ""
     with bookmarks.storage() as db:
         assert not db.execute("SELECT * FROM checkpoints").fetchall()
+        assert not db.execute("SELECT * FROM skill_gaps").fetchall()
         assert db.execute("SELECT status FROM reviews").fetchone()[0] == "cancelled"

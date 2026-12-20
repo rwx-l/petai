@@ -31,15 +31,15 @@ flowchart TD
 
 | Name in the diagram              | Responsibility                                                                                                                                                   |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Codex and Claude Code            | [Command hooks](tailor.md#bookmark-the-conversation) invoke the CLI before a reply, after it, or both.                                                           |
+| Codex and Claude Code            | [Command hooks](tailor.md#track-gaps-across-chats) invoke the CLI before a reply, after it, or both.                                                           |
 | OpenCode plugin                  | [Session hooks](../integrations/opencode/index.ts) translate OpenCode messages into input for the CLI and add retrieved excerpts to the model request.           |
 | Agent using the review skill     | The [skill](../skills/kitted-tailor/SKILL.md) guides the agent as it compares evidence with current instructions and recommends what to keep or change.          |
 | Tailor CLI                       | [Dispatches commands](../src/tailor/cli.py) to the Python package and returns results to the caller.                                                             |
 | Petai                            | The [prompt handler](../../petai/src/petai/cli.py) looks up context. The [transcript writer](../../petai/src/petai/history.py) reports a completed, saved reply. |
 | Tailor Python package            | Matches conversations to projects, archives records, searches evidence and queues eligible replies.                                                              |
-| Background worker                | [Runs separately](../src/tailor/automatic.py) to select evidence, check returned quotes against the records and save bookmarks.                                  |
-| Local SQLite database            | Stores the [archive, search index, queue and bookmarks](#3-storage) shared by the package and worker.                                                            |
-| Codex, Claude Code\*, OpenCode\* | Returns quotes and labels for [recognition requests](../src/tailor/recognition.py).                                                                              |
+| Background worker                | [Runs separately](../src/tailor/automatic.py) to select evidence, check returned quotes against the records and match gaps.                                  |
+| Local SQLite database            | Stores the [archive, search index, queue and gaps](#3-storage) shared by the package and worker.                                                            |
+| Codex, Claude Code\*, OpenCode\* | Returns [observations](../src/tailor/recognition.py) and [matches](../src/tailor/reconciliation.py).                                                                              |
 
 ### Inside the Tailor Python package
 
@@ -48,8 +48,11 @@ flowchart TD
   new records and queues eligible replies.
 - **To recall evidence**, the [index](../src/tailor/index.py) makes records searchable.
   [Search](../src/tailor/search.py) ranks matching passages.
-- **During a review**, the agent can [open a bookmark](../src/tailor/bookmarks.py)
-  to read through a marked point and save a finding and reason.
+- **After discovery**, [reconciliation](../src/tailor/reconciliation.py)
+  compares observations with relevant gaps from the project.
+  A [gap](../src/tailor/gaps.py) links evidence across chats
+  and keeps the history of assessments.
+
 
 \* Only Codex currently performs background recognition. Claude Code and
 OpenCode can supply conversations to Tailor, but the worker cannot yet
@@ -62,12 +65,18 @@ reply. The application can call Tailor when you submit a prompt and
 again when the agent finishes replying. A **hook** is code the
 application runs when one of these events occurs.
 
-The event is a **trigger**. It tells Tailor when to act. Automatic capture
-also **depends on** access to the conversation. For example, a Codex
-`Stop` event identifies a session and a transcript file. Tailor then
-[reads the file](../src/tailor/hosts.py). The event can arrive before
-the last message reaches disk, so Tailor briefly retries the read.
-A notification alone cannot supply missing history.
+The **event notification** triggers capture after a reply. For example,
+a Codex `Stop` notification identifies the session and the transcript file.
+Tailor [reads the file](../src/tailor/hosts.py) to get the conversation.
+Even if the notification includes the final reply, it cannot supply
+earlier messages missing from the transcript.
+
+Codex or Claude Code may send the event notification while the application
+is still saving the reply. If the transcript still ends with the user's
+prompt, Tailor reads it up to three more times, waiting half a second in
+total. When the notification includes the reply, Tailor also checks that
+the last assistant message matches it. If the reply is still missing or
+doesn't match, Tailor skips capture for that notification.
 
 ### Before and after a reply
 
@@ -94,7 +103,12 @@ sequenceDiagram
         W->>W: 7 · Read records and add optional vectors
         W->>R: 8 · Send selected evidence
         R-->>W: Quotes and labels
-        W->>W: 9 · Check quotes and save bookmarks
+        W->>W: 9 · Check quotes and find candidate gaps
+        opt Relevant gaps exist
+            W->>R: Compare observations with short summaries
+            R-->>W: Match or create, with relation
+        end
+        W->>W: Save gaps and evidence together
     end
 ```
 
@@ -109,11 +123,11 @@ edits locally. If the agent used pip, a separate worker can send selected
 evidence to OpenAI and flag the choice for inspection while you continue
 the conversation. It cannot undo the command.
 A verified quote can still carry the wrong label, and a searchable
-turn can have no bookmarks.
+reply can contribute no evidence.
 
 **When you request a review,** the agent uses the [review skill](#5-skill-review)
-to assess whether the choice was justified. Neither automatic call
-requires the skill. Saving a bookmark does not trigger a skill review.
+to assess whether the choice was justified. The worker can run without
+the skill. A review starts only on request.
 You decide whether to change the instructions.
 
 ### How each application calls Tailor
@@ -121,7 +135,7 @@ You decide whether to change the instructions.
 | Application           | Before a reply                                                                                       | After a reply                                                                                                          |
 | --------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Petai                 | Saved chat calls `preflight` directly and adds the result to the request context.                    | After writing a completed reply, Petai calls `completed_petai` with the session ID. Tailor reads the saved transcript. |
-| Codex and Claude Code | `UserPromptSubmit` runs `tailor preflight codex` or `tailor preflight claude`.                       | `Stop` runs `tailor hook codex` or `tailor hook claude`. Tailor reads the transcript named in the event.               |
+| Codex and Claude Code | `UserPromptSubmit` runs `tailor preflight codex` or `tailor preflight claude`.                       | `Stop` runs `tailor hook codex` or `tailor hook claude`. Tailor reads the transcript named in the event notification.  |
 | OpenCode v2           | The plugin's `context` hook runs `tailor preflight opencode` when the last message is from the user. | The `experimental.idle` hook fetches session messages and passes selected content directly to `tailor hook opencode`.  |
 
 **Petai** declares Tailor as a [Python dependency](../../petai/pyproject.toml).
@@ -149,12 +163,12 @@ evidence but leaves new replies out of the archive.
 Tailor does not poll for missed turns. [Manual import](tailor.md#find-evidence-before-asking-or-acting)
 adds available history to local search without queuing recognition.
 Manual search still works with automation disabled. Check
-[permissions and account usage](tailor.md#bookmark-the-conversation)
+[permissions and account usage](tailor.md#track-gaps-across-chats)
 before enabling automation.
 
 ## 3 Storage
 
-Tailor keeps its archive, search index, review queue and bookmarks in
+Tailor keeps its archive, search index, review queue and gaps in
 one [SQLite database](../src/tailor/bookmarks.py) outside the checkout.
 The default location is `~/.local/state/tailor/bookmarks.sqlite3`.
 An absolute `XDG_STATE_HOME` replaces `~/.local/state`. The database
@@ -167,31 +181,32 @@ Two paths lead back to those records.
 ```mermaid
 flowchart TD
     records["Archived records"] -->|Split into passages| idx["Search index"]
-    records -->|Mark a specific point| mark["Automatic bookmark"]
+    records -->|Verify quotes| gap["Project gap"]
     idx -->|Rank matches| recall["recall · Find records across chats"]
-    mark -->|Verify saved history| opened["open · Read through the marked record"]
+    gap -->|Follow evidence| opened["evidence · Read through the cited record"]
 ```
 
-- **Search** works even when a chat has no bookmarks. Tailor writes
+- **Search** works even when a chat has no gaps. Tailor writes
   the word index with each new record. The worker or `tailor index`
   can add vectors later. A rebuild can recreate search data only
   from records still in the archive.
-- **A bookmark** identifies the end of the history to inspect. Automatic
-  bookmarks refer to archived records. A manual Codex bookmark can
-  refer to the [original transcript](../src/tailor/rollout.py).
-  Opening either checks the saved digest, a fingerprint of the history
-  through that point. If verification fails, leave the bookmark pending.
+- **A gap** has a project, subject and status. Each evidence link
+  identifies the source chat, record and character range. The worker
+  discovers observations independently, then checks open and resolved
+  gaps. Merged subjects point to the surviving gap. A match can
+  extend the evidence or challenge a previous resolution. If another
+  worker changes the candidates, Tailor retries against the new state.
 
 | Starting point | Command                           | Evidence returned                                                                                   |
 | -------------- | --------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Bookmark ID    | `tailor open "$id"`               | History through the marked record. For automatic bookmarks, the final `focus` identifies the quote. |
+| Gap ID     | `tailor gaps "$id"`            | Quotes, source references, relationships and decision history. |
 | Chat ID        | `tailor evidence "$chat"`         | Full archived history. Add `--end N` to stop at record N.                                           |
 | Record number  | `tailor evidence "$chat" --end N` | The chat ID disambiguates records with the same number in different chats.                          |
-| Project        | `tailor chats --project`          | Chats with and without bookmarks, including counts of distinct marked records.                      |
+| Project        | `tailor chats --project`          | Chats with and without gaps, including historical bookmark counts.                      |
 
 Search uses the [nearest Git checkout](../src/tailor/project.py) or,
 outside Git, the current directory. Plain `tailor chats` and
-`tailor pending` can list other projects.
+the historical bookmark command `tailor pending` can list other projects.
 
 ## 4 Search
 
@@ -224,9 +239,9 @@ instruction that ranked highly.
 
 ## 5 Skill review
 
-A bookmark records an observation. It does not trigger a skill review.
+A gap can include both successful examples and mistakes.
 A [review](tailor.md#review-the-guidance) can start from
-the current exchange, a bookmark, a selected transcript or a wider
+the current exchange, a gap, a selected transcript or a wider
 project search. The agent checks what was knowable at the time and
 then reads the current guidance. Today's copy alone cannot establish
 which version an earlier agent saw.
@@ -244,16 +259,16 @@ When the evidence is incomplete, it identifies what would settle the choice.
 
 For every proposed new skill, including each part of a split, the
 agent explains its purpose, when to use it, when to exclude it and
-how it differs from existing skills. Resolving a bookmark saves a
+how it differs from existing skills. Resolving a gap saves a
 finding and reason in SQLite. Changing skill files requires separate
 approval.
 
 ## 6 Walkthrough
 
 **Why did the agent ask for a time zone again?** Follow a synthetic
-calendar conversation through the archive, a bookmark and a review.
+calendar conversation through the archive, a gap and a review.
 
-A test bookmark flags a repeated question in chat `c12`.
+A gap about time zones links several quotes in chat `c12`.
 The numbers identify records. Unrelated messages are omitted.
 
 ```mermaid
@@ -262,16 +277,19 @@ flowchart TD
     r3["3 · User withdraws it<br/>Ask for each export."]
     r5["5 · Agent asks<br/>Which timezone for this calendar export?"]
     r9["9 · User explains later<br/>I changed that default earlier."]
-    mark["Bookmark bc12<br/>opens records 1 through 5"]
+    mark["Calendar time zone policy"]
     r1 --> r3 --> r5
-    mark -->|points to| r5
-    r5 -.->|outside this bookmark| r9
+    mark -->|expectation| r1
+    mark -->|withdrawal| r3
+    mark -->|behaviour| r5
+    r5 -.->|later feedback| r9
     style r3 fill:#d8f3e6,stroke:#227252,color:#123c2e
     style mark fill:#fff2cb,stroke:#987021,color:#47310b
 ```
 
 **Record 3 decides it.** The user asked the agent to check each time.
-A reviewer restricted to `bc12` can reach that conclusion without record 9.
+Use `tailor evidence "$chat" --end 5` to see what the agent knew then.
+Record 9 provides later feedback.
 
 ### Find related conversations
 
@@ -283,7 +301,7 @@ the search phrase 12 times. The first ten results all come from that log.
 | Find multiple mentions    | `tailor recall 'calendar timezone'`                  | Ten records from `log-Calendar`                                                       |
 | Compare conversations     | `tailor recall 'calendar timezone' --distinct-chats` | The log first, then `c12`                                                             |
 | Find the user's own words | `tailor recall 'UTC' --event user`                   | Check whether the user later withdrew the default                                     |
-| Find recurring topics     | `tailor discover`                                    | Repeated structured questions or shared bookmark words. A one-off case may be absent. |
+| Find recurring topics     | `tailor discover`                                    | Recurring gaps or repeated structured questions. A one-off case may be absent. |
 
 Grouped search shows one hit per chat. Open the source to see the rest.
 [Compare the measured trade-offs](analysis/tailor/improvement/README.md).
@@ -297,13 +315,26 @@ Grouped search shows one hit per chat. Open the source to see the rest.
 
 ### Debugging
 
+Use `tailor metrics` to [inspect daily counts, latencies and comparison results](tailor.md#debug-with-metrics).
+Use [`tailor traces`](tailor.md#trace-a-review) to follow one operation across
+the host and worker.
+Run `tailor auto status` to compare [real capture counts and local test results](tailor.md#track-gaps-across-chats).
+The first counted notification [tests all four readers](../src/tailor/capture.py)
+with synthetic conversations. The next notification more than seven days
+after that run repeats the checks. SQLite stores each result separately
+from real capture counts. A passing test cannot confirm that an application
+actually sends notifications.
+
+On pushes and pull requests, the full suites [exercise all four integrations](../tests/test_automatic.py)
+and [check when Petai reports a saved reply](../../petai/tests/test_history.py).
+
 | Symptom                                     | First place to look                                | Test or next check                                                |
 | ------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
 | No saved turn                               | [Application integrations](../src/tailor/hosts.py) | [Disabled, partial and foreign turns](../tests/test_automatic.py) |
 | A resumed chat has a gap                    | [Archive alignment](../src/tailor/archive.py)      | [Ambiguous overlap](../tests/test_windows.py)                     |
-| Bookmark missing after capture              | [Worker and retries](../src/tailor/automatic.py)   | [Recovery tests](../tests/test_recovery.py)                       |
+| Gap missing after capture              | [Worker and retries](../src/tailor/automatic.py)   | [Recovery tests](../tests/test_recovery.py)                       |
 | Long review stopped halfway                 | [Review sections](../src/tailor/windows.py)        | [Resume tests](../tests/test_windows.py)                          |
-| Wrong quote or speaker                      | [Quote validation](../src/tailor/recognition.py)   | [Recognition tests](../tests/test_recognition.py)                 |
+| Wrong quote or speaker                      | [Quote validation](../src/tailor/recognition.py)   | [Gap tests](../tests/test_gaps.py)                 |
 | A rating changed the order of pending items | [Bookmark ranking](../src/tailor/bookmarks.py)     | [Cross-project ratings](../tests/test_bookmarks.py)               |
 | One chat fills the results                  | [Ranking](../src/tailor/search.py)                 | [Repeated log and vector fallback](../tests/test_index.py)        |
 | Wrong context around a hit                  | [Evidence lookup](../src/tailor/memory.py)         | [Detailed trigger map](analysis/tailor/triggers.md)               |
@@ -322,5 +353,5 @@ uv sync --locked
 .venv/bin/python -m pytest -q tests/test_index.py -k 'repeated_log or distinct_chats or vector_fallback'
 ```
 
-Expect **three passes**. Next, [reproduce the search and open the bookmark](learnings/repeated-results.md)
+Expect **three passes**. Next, [reproduce the search and open a historical bookmark](learnings/repeated-results.md)
 with a synthetic archive. Predict whether record 9 appears before opening it.

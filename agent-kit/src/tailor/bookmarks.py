@@ -11,15 +11,13 @@ from collections.abc import Generator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid7
 
-from tailor import ReviewError
+from tailor import ReviewError, metrics
 from tailor.archive import archived_preview, initialise_archive, keywords
-from tailor.project import checkout, project_root
-from tailor.rollout import Boundary, capture, preview
+from tailor.project import checkout
+from tailor.rollout import Boundary, preview
 
 OCCASIONS = ("decision", "assumption", "repeated-question")
-KINDS = (*OCCASIONS, "discovery", "friction", "correction")
 
 
 def initialise(db: sqlite3.Connection) -> None:
@@ -86,47 +84,8 @@ def storage() -> Generator[sqlite3.Connection]:
             rating TEXT NOT NULL CHECK(rating IN ('useful','dismiss'))
         )""")
         db.commit()
-        yield db
-
-
-def bookmark(kind: str, observation: str) -> None:
-    """Capture is optional. A failed attempt must never take over the user's task."""
-    note = " ".join(observation.split())
-    if not note or len(note) > 160 or not observation.isprintable():
-        return
-    try:
-        project = project_root()
-        mark = capture(project)
-        with storage() as db:
-            # Several choices can share the last complete transcript record.
-            # General observations still coalesce repeated mentions of an issue.
-            db.execute(
-                """INSERT INTO bookmarks
-                   SELECT ?,?,?,'codex',?,?,?,?,?,?
-                   WHERE ? OR NOT EXISTS (
-                       SELECT 1 FROM bookmarks WHERE session = ?
-                       AND (end = ? OR (kind = ? AND observation = ? COLLATE NOCASE))
-                   )
-                   ON CONFLICT DO NOTHING""",
-                (
-                    uuid7().hex,
-                    datetime.now(UTC).isoformat(),
-                    str(project),
-                    mark.session,
-                    kind,
-                    note,
-                    str(mark.path),
-                    mark.end,
-                    mark.sha256,
-                    kind in OCCASIONS,
-                    mark.session,
-                    mark.end,
-                    kind,
-                    note,
-                ),
-            )
-    except KeyError, OSError, ValueError, TypeError, RecursionError, ReviewError, sqlite3.Error:
-        return
+        with metrics.transaction(db):
+            yield db
 
 
 def feedback(identifier: str, rating: str) -> None:

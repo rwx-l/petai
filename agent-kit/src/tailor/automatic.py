@@ -7,13 +7,23 @@ import sqlite3
 import subprocess
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
-from uuid import uuid7
 
-from tailor import ReviewError, archive, index, search, semantic
+from tailor import (
+    ReviewError,
+    archive,
+    gaps,
+    index,
+    metrics,
+    reconciliation,
+    search,
+    semantic,
+    traces,
+)
 from tailor.bookmarks import storage
-from tailor.recognition import INSTRUCTIONS, Occasion, recognise
+from tailor.capture import check_results
+from tailor.recognition import DISCOVERY, Occasion, recognise
 from tailor.review import Row
 from tailor.windows import HISTORY, OVERHEAD, Window, windows
 
@@ -49,6 +59,9 @@ def status() -> str:
     with storage() as db:
         counts = dict(db.execute("SELECT status,count(*) FROM reviews GROUP BY status"))
         chats = dict(db.execute("SELECT source,count(*) FROM chats GROUP BY source"))
+        capture: dict[str, dict[str, int]] = {}
+        for source, outcome, total in db.execute("SELECT source,outcome,total FROM capture_counts"):
+            capture.setdefault(source, {})[outcome] = total
         reasons = dict(
             db.execute(
                 "SELECT reason,count(*) FROM reviews WHERE status IN ('retry','failed') GROUP BY reason"
@@ -57,7 +70,10 @@ def status() -> str:
         return json.dumps(
             {
                 "enabled": enabled(db),
+                "recognition": "gaps",
                 "chats": chats,
+                "capture": capture,
+                "capture_checks": check_results(db),
                 "history_gaps": db.execute("SELECT count(*) FROM gaps").fetchone()[0],
                 "reviews": counts,
                 "errors": reasons,
@@ -66,10 +82,12 @@ def status() -> str:
         )
 
 
-def submit(project: Path, source: str, session: str, rows: list[Row]) -> None:
+def submit(
+    project: Path, source: str, session: str, rows: list[Row], *, retried: bool = False
+) -> None:
     """A slow model must never hold the conversation or inherit its terminal."""
     with storage() as db:
-        job = archive.append(db, str(project), source, session, rows)
+        job = archive.append(db, str(project), source, session, rows, retried=retried)
     if job is None:
         return
     launch(job)
@@ -92,51 +110,6 @@ def launch(job: str) -> None:
             for k in ("HOME", "PATH", "CODEX_HOME", "XDG_STATE_HOME")
             if k in os.environ
         },
-    )
-
-
-def store_mark(
-    db: sqlite3.Connection,
-    job: sqlite3.Row,
-    mark: Occasion,
-    prior: dict[int, sqlite3.Row],
-    offset: int,
-) -> None:
-    record = mark.record - offset
-    chat = job["chat"]
-    digest = db.execute(
-        "SELECT digest FROM records WHERE chat=? AND n=?", (chat, record)
-    ).fetchone()[0]
-    answer_chat, answer_n = None, None
-    if mark.answer in prior:
-        previous = prior[mark.answer]
-        answer_chat, answer_n = previous["chat"], previous["n"]
-    elif mark.answer:
-        answer_chat, answer_n = chat, mark.answer - offset
-    note = f"{mark.label or mark.kind} ({job['source']} {record}, {mark.start + 1}-{mark.end})"
-    if answer_chat:
-        note += f" Earlier answer at record {answer_n}" + (
-            " in another chat." if answer_chat != chat else "."
-        )
-    identifier = uuid7().hex
-    db.execute(
-        """INSERT INTO bookmarks VALUES (?,?,?,?,?,?,?,?,?,?)""",
-        (
-            identifier,
-            job["created"],
-            job["project"],
-            job["source"],
-            job["session"],
-            mark.kind,
-            note,
-            "archive:" + chat,
-            record,
-            digest,
-        ),
-    )
-    db.execute(
-        "INSERT INTO anchors VALUES (?,?,?,?,?)",
-        (identifier, mark.start, mark.end, answer_chat, answer_n),
     )
 
 
@@ -167,7 +140,7 @@ def review_part(job: sqlite3.Row, part: int, window: Window) -> list[Occasion] |
     """Reuse a successful part only on retry of this job with identical evidence."""
     rows = window.rows()
     digest = hashlib.sha256(
-        json.dumps([INSTRUCTIONS, window.first, rows], sort_keys=True).encode()
+        json.dumps([DISCOVERY, window.first, rows], sort_keys=True).encode()
     ).hexdigest()
     key = (job["id"], job["attempts"])
     with storage() as db:
@@ -183,9 +156,11 @@ def review_part(job: sqlite3.Row, part: int, window: Window) -> list[Occasion] |
             (job["id"], part, digest),
         ).fetchone()
     if cached:
+        metrics.note("review.checkpoint", outcome="reused")
         marks = [Occasion(**m) for m in json.loads(cached["marks"])]
     else:
-        marks = recognise(rows, window.first)
+        with traces.phase("discovery"):
+            marks = recognise(rows, window.first)
         with storage() as db:
             db.execute(
                 """INSERT OR REPLACE INTO checkpoints
@@ -242,6 +217,7 @@ def historical_work(db: sqlite3.Connection, job: sqlite3.Row, new: list[Row]) ->
 
 
 def run_review(identifier: str, attempt: int) -> None:
+    started = time.monotonic()
     with storage() as db:
         job = db.execute(
             """SELECT reviews.*,chats.source,chats.session,chats.project,r.digest
@@ -264,20 +240,28 @@ def run_review(identifier: str, attempt: int) -> None:
         if isinstance(n := row.get("in_reply_to"), int):
             row["in_reply_to"] = n + len(context)
     marks = []
-    for part, window in enumerate(windows(context + rows, len(context) + job["first"], relevant)):
+    first = job["first"]
+    for part, window in enumerate(windows(context + rows, len(context) + first, relevant)):
         result = review_part(job, part, window)
         if result is None:
             return
         marks.extend(result)
+    findings = [replace(m, record=m.record - len(context)) for m in marks if m.subject]
+    plan = None
+    if findings:
+        with traces.phase("reconciliation"):
+            plan = reconciliation.plan(job, findings, rows, LEASE)
     with storage() as db:
         updated = db.execute(
             "UPDATE reviews SET status='done' WHERE id=? AND status='running' AND attempts=?",
             (identifier, attempt),
         )
         if updated.rowcount:
+            if plan is not None:
+                reconciliation.publish(db, job, *plan, prior, len(context))
             db.execute("DELETE FROM checkpoints WHERE job=?", (identifier,))
-            for mark in marks:
-                store_mark(db, job, mark, prior, len(context))
+            metrics.note("review.duration", time.monotonic() - started, outcome="done")
+            metrics.finish(db, identifier, "done")
 
 
 def failure(exc: Exception) -> tuple[str, bool]:
@@ -296,22 +280,29 @@ def failure(exc: Exception) -> tuple[str, bool]:
 
 def process(identifier: str) -> None:
     while (attempt := claim(identifier)) is not None:
-        try:
-            run_review(identifier, attempt)
-        except FAILURES as exc:
-            reason, transient = failure(exc)
-            delay = BACKOFF[attempt - 1] if transient and attempt <= len(BACKOFF) else 0
-            with storage() as db:
-                changed = db.execute(
-                    """UPDATE reviews SET status=?,reason=?,due=unixepoch()+?
-                       WHERE id=? AND status='running' AND attempts=?""",
-                    ("retry" if delay else "failed", reason, delay, identifier, attempt),
-                )
-                if not changed.rowcount or not delay:
+        with metrics.pending.set([]), traces.stages.set([]):
+            started = time.monotonic()
+            try:
+                run_review(identifier, attempt)
+            except FAILURES as exc:
+                reason, transient = failure(exc)
+                delay = BACKOFF[attempt - 1] if transient and attempt <= len(BACKOFF) else 0
+                status = "retry" if delay else "failed"
+                with storage() as db:
+                    changed = db.execute(
+                        """UPDATE reviews SET status=?,reason=?,due=unixepoch()+?
+                           WHERE id=? AND status='running' AND attempts=?""",
+                        (status, reason, delay, identifier, attempt),
+                    )
+                    if not changed.rowcount:
+                        return
+                    metrics.note("review.duration", time.monotonic() - started, outcome=status)
+                    metrics.finish(db, identifier, status, reason)
+                if not delay:
                     return
-            time.sleep(delay)
-        else:
-            return
+                time.sleep(delay)
+            else:
+                return
 
 
 def work(identifier: str) -> None:
@@ -379,6 +370,7 @@ def forget(chat: str, *, apply: bool) -> str:
             )
             db.execute("DELETE FROM bookmarks WHERE path=?", ("archive:" + chat,))
             db.execute("DELETE FROM replies WHERE chat=?", (chat,))
+            gaps.forget(db, chat)
             db.execute("DELETE FROM records WHERE chat=?", (chat,))
             db.execute(
                 "DELETE FROM checkpoints WHERE job IN (SELECT id FROM reviews WHERE chat=?)",

@@ -39,7 +39,7 @@ tell us whether an agent understood the evidence or avoided a mistake.
 | Did the mistake recur? | Check related passages from separate chats against their originals. |
 | Which preference applies? | Compare source dates, explicit reversals and scope. Applicability remains uncertain. |
 | What happened during T008? | Follow a ticket hit into its surrounding discussion and search again for possible unlabelled links. |
-| What could improve? | Inspect recurring questions and bookmark terms with `tailor discover`. Counts alone cannot establish a mistake. |
+| What could improve? | Inspect gaps, recurring questions and historical bookmark terms with `tailor discover`. Counts alone cannot establish a mistake. |
 
 ## Results on 18 December 2026
 

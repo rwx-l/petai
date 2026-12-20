@@ -30,12 +30,26 @@ def inventory(db: sqlite3.Connection, project: str) -> sqlite3.Cursor:
         )
         SELECT c.id AS chat,
             (SELECT count(*) FROM records WHERE chat=c.id) AS records,
+            (SELECT count(DISTINCT gap) FROM gap_evidence WHERE chat=c.id) AS gaps,
             coalesce(m.total,0) AS bookmarks, coalesce(m.positions,0) AS marked_records,
             (SELECT max(at) FROM times WHERE chat=c.id) AS latest
         FROM chats c LEFT JOIN marks m ON m.path='archive:'||c.id
         WHERE c.project=? ORDER BY latest DESC,c.id""",
         (project, project),
     )
+
+
+def linked(db: sqlite3.Connection, project: str, chat: str, records: list[int]) -> list[Row]:
+    return [
+        dict(row)
+        for row in db.execute(
+            """SELECT c.id,c.subject,c.status,e.n AS record,e.start,e.stop,e.kind,e.relation
+               FROM gap_evidence e JOIN skill_gaps c ON c.id=e.gap
+               WHERE c.project=? AND e.chat=? AND e.n IN (SELECT value FROM json_each(?))
+               ORDER BY e.n,e.start""",
+            (project, chat, json.dumps(records)),
+        )
+    ]
 
 
 def describe(db: sqlite3.Connection, project: str, hit: sqlite3.Row) -> Row:
@@ -56,6 +70,7 @@ def describe(db: sqlite3.Connection, project: str, hit: sqlite3.Row) -> Row:
         "stop": hit["stop"],
         "at": hit["at"],
         "context": context,
+        "gaps": linked(db, project, chat, [r["n"] for r in context]),
         "bookmarks": [dict(mark) for mark in marks],
     }
 
@@ -78,7 +93,12 @@ def evidence(db: sqlite3.Connection, project: str, chat: str, end: int | None) -
         AND path=? AND end<=? ORDER BY end""",
         (project, "archive:" + chat, record["n"]),
     )
-    return {"chat": chat, "records": rows, "bookmarks": [dict(mark) for mark in marks]}
+    return {
+        "chat": chat,
+        "records": rows,
+        "bookmarks": [dict(mark) for mark in marks],
+        "gaps": linked(db, project, chat, list(range(1, len(rows) + 1))),
+    }
 
 
 def questions(db: sqlite3.Connection, project: str) -> list[tuple[int, Row]]:
@@ -124,6 +144,14 @@ def discover(db: sqlite3.Connection, project: str, limit: int) -> list[Row]:
         for word in sorted(bookmarks.features(mark)):
             groups[mark["kind"], word].append(mark)
     leads = questions(db, project)
+    recurring = db.execute(
+        """SELECT c.id,c.subject,c.status,count(DISTINCT e.chat) AS chats,count(*) AS evidence_count
+           FROM skill_gaps c JOIN gap_evidence e ON c.id=e.gap
+           WHERE c.project=? AND c.status!='superseded' AND e.relation!='duplicate'
+           GROUP BY c.id HAVING count(DISTINCT e.chat)>1""",
+        (project,),
+    )
+    leads.extend((c["chats"], {"kind": "gap", **dict(c)}) for c in recurring)
     seen: set[tuple[str, ...]] = set()
     for (kind, word), group in groups.items():
         chats = len({m["chat"] for m in group})
