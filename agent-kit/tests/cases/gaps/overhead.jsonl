@@ -1,0 +1,7 @@
+{"sdk_initialization_ms":10.74473}
+{"enabled":false,"jobs":50,"growth":53248,"capture_ms":3.088509,"worker_ms":8.927947,"spans_bytes":4096,"metrics_bytes":4096}
+{"enabled":true,"jobs":50,"growth":90112,"capture_ms":4.9591995,"worker_ms":10.8915575,"spans_bytes":32768,"metrics_bytes":4096}
+{"enabled":true,"jobs":50,"growth":90112,"capture_ms":4.7620260000000005,"worker_ms":10.734027000000001,"spans_bytes":32768,"metrics_bytes":4096}
+{"enabled":false,"jobs":50,"growth":53248,"capture_ms":3.186069,"worker_ms":9.071838499999998,"spans_bytes":4096,"metrics_bytes":4096}
+{"enabled":false,"jobs":50,"growth":53248,"capture_ms":3.0633885000000003,"worker_ms":8.8895485,"spans_bytes":4096,"metrics_bytes":4096}
+{"enabled":true,"jobs":50,"growth":90112,"capture_ms":5.139417999999999,"worker_ms":11.9159995,"spans_bytes":32768,"metrics_bytes":4096}

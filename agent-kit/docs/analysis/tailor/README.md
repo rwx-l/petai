@@ -3,7 +3,12 @@
 Start with the [illustrated developer guide](../../ARCHITECTURE.md)
 for the current implementation. The comparison below is a historical snapshot.
 
-**Review revealing conversations.** [Automatic bookmarks](bookmarks.md) preserve context for each choice, assumption and question already answered. Ask [Tailor](../../../skills/kitted-tailor/SKILL.md) to assess the guidance when you want to review an exchange.
+**Review gaps across conversations.** [Tailor tracks gaps](../../tailor.md#track-gaps-across-chats)
+by linking evidence from chats in the same project. Ask
+[Tailor](../../../skills/kitted-tailor/SKILL.md) to assess the guidance
+when you want to review a gap. See the [review measurements](telemetry.md)
+for examples of missed matches and the [historical benchmark](bookmarks.md)
+for the earlier bookmark approach.
 
 **Next for Petai — show which project instructions reached the agent.** Start with an explicitly selected `AGENTS.md` and record its path, revision and delivery status alongside the skill. If the required rule never reached the agent, fix delivery. If the user introduced it later, update the task. Neither case warrants rewriting a shared skill.
 

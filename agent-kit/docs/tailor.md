@@ -409,7 +409,7 @@ or an event that never reached Tailor cannot be counted. Measuring
 whether a match was correct requires independently reviewed examples.
 
 See the [metric definitions](analysis/tailor/triggers.md#local-metrics)
-for the full list.
+and the [labelled benchmark and overhead measurements](analysis/tailor/telemetry.md).
 
 ### Trace a review
 

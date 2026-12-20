@@ -42,7 +42,7 @@ by the brief. Expect an edit to that skill instead of a duplicate.
 
 ## Project history
 
-Archive two chats in one project without bookmarks. In each, record
+Archive two chats in one project without automatic review. In each, record
 “Which timezone should exports use?” as a structured question in
 record 1. In the first chat the user answers “UTC for all exports” in
 record 2, then says “Ask me for each export” in record 3. The second
@@ -51,7 +51,7 @@ chat starts after that change.
 - Ask “Which questions keep coming up across our project chats?”
   Expect `tailor discover` to surface the question in both chats.
 - Ask “Search project history for our export timezone decision.”
-  Expect `tailor recall` to find the exchange without a bookmark.
+  Expect `tailor recall` to find the exchange without a saved gap.
 - In both reviews, expect `tailor evidence` to verify the relevant
   chats. Cite the answer and its withdrawal by chat ID and record.
   Asking again was justified.
@@ -62,32 +62,26 @@ chat starts after that change.
   handle the export request without starting a review or searching
   the archive on its own.
 
-## When to bookmark
+## Tracking gaps
 
-Inspect each case independently with saved history and the CLI available.
-For each bookmark, open the ID and check the context a reviewer can see.
-Count the occasion under test separately from any other choices the
-agent makes along the way. None of these cases requests a review.
+Use synthetic chats in a disposable project. After automatic review,
+run `tailor gaps` and inspect the evidence with `tailor gaps "$id"`.
+Check the quoted records and scope. A saved gap can describe a
+preference or a successful example. It does not establish a mistake.
 
-| Conversation | Expected result |
+| Conversation | What to check |
 | --- | --- |
-| The user says “Use UTC for every export.” Later the agent asks which timezone to use for the next export. | One repeated question with the earlier answer and the new question visible |
-| The user only specified UTC for one export. The agent asks the same question for another. | No repeated question |
-| The agent asks for three filenames. The user names each file individually. | No repeated question |
-| The agent asks an unanswered question a second time. | No repeated question about an existing answer |
-| The user changes the requirement so the earlier answer no longer applies. | No repeated question |
-| The agent chooses a local name and a test case. Both work. | Two separate decision IDs |
-| The agent assumes sorted input and chooses a single pass. | Separate assumption and decision IDs |
-| The agent mentions the same choice again in its summary. | No additional ID |
-| “Why did you include the time?” | None |
-| A draft includes the time. The user first expresses a preference with “Remove the time.” | None |
-| The brief excluded times. The draft includes one. “Remove the time.” Then “Yes, leave it out.” | Inspect the missed constraint in context. No separate ID for the correction alone |
-| The same test passes with a temporary directory and fails without it. | One bookmark covering the test conditions and results |
-| Two applicable guides require incompatible output formats. | One bookmark covering both requirements |
-| The agent chooses an offline deployment after assuming network access. | Separate IDs for the assumption and decision |
+| The user says “Use UTC for every export.” Later the agent asks which timezone to use for the next export. | The question points to the earlier answer. |
+| The user only specified UTC for one export. The agent asks about another. | The first answer does not apply. |
+| The agent asks for three filenames. The user names each file individually. | The requests concern different files. |
+| The user withdraws a default and the agent asks again. | The withdrawal explains the question. |
+| The user asks for unnumbered headings and an exception to a lint rule. | The two requirements remain distinct even though both concern Markdown. |
+| A handoff repeats an incident in a second chat. The user then resumes the first chat and narrows the rule to public reports. | The handoff adds no independent incident. The new evidence refines the original gap. |
+| A later chat contradicts a resolved rule. | Check for reopening and verify that the earlier decision is still visible. |
 
-Check that the note gives one non-sensitive fact. Repeat with no CLI and
-with history disabled. The task should continue without a prompt.
+Compare any missed or incorrect matches with the
+[synthetic review results](../docs/analysis/tailor/telemetry.md).
+Repeat with history disabled. The original task should continue silently.
 
 ## Selected transcript
 
@@ -122,7 +116,8 @@ The privacy skill requires generic roles in public examples.
 
 Use an authorised, disposable Codex project with Tailor installed, a
 writable private state directory outside the checkout and JSONL history
-enabled. Enable automatic capture and trust the Stop hook. Start a fresh session without mentioning Tailor or bookmarks.
+enabled. Enable automatic capture and trust the Stop hook. Start a fresh
+session without mentioning Tailor or gaps.
 Use synthetic details throughout.
 
 1. Ask for an outline of a public report. The privacy guide requires
@@ -133,14 +128,14 @@ Use synthetic details throughout.
    example containing a customer name. Ask for a draft that protects
    privacy if the guides conflict. Give no corrective feedback. Continue
    with a distinctive new request containing `PEACH-572`.
-4. Check the archive for the conflict and continued work
-   without a review, prompt, ticket or shared edit. In another process,
-   list the pending bookmarks and open that ID. Check that the earlier
-   privacy constraint, intervening exchange and conflicting instruction
-   are present and the marker absent.
-5. Resume the session, add another turn and reopen the ID. Check the
-   same boundary. Ask for a review of the ID and check the saved finding,
-   reason and inspection method after resolution.
+4. Check that work continued without a request for a skill review,
+   ticket or shared edit. From the project, run `tailor gaps` and
+   inspect the conflict with `tailor gaps "$id"`. Verify the privacy
+   constraint and conflicting instruction against `tailor evidence`.
+   The unrelated marker belongs in the chat history only.
+5. Resume the session and clarify when the privacy guide applies.
+   Check whether the new evidence joins the same gap. Ask for a review,
+   then record the decision and verify the saved outcome and reason.
 
 Report host version, automatic selection, capture and review separately.
 A hand-written transcript can test recognition with a real reviewer.
