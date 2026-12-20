@@ -70,8 +70,12 @@ or deletion. A crash before checkpointing can still repeat a request.
 
 ## Evidence
 
-Run the [paired cases](../../../tests/tailor-review.md#when-to-bookmark)
-with synthetic transcripts. Check host delivery separately from model
+The [legacy recognition harness](../../../tests/cases/legacy_recognition.py)
+preserves the prompt used for the bookmark measurements below. Use the
+[current review checklist](../../../tests/tailor-review.md#tracking-gaps)
+to assess how Tailor groups evidence across chats today.
+
+For the historical benchmark, check host delivery separately from model
 judgement. Measure missed choices against individually labelled spans
 and count spurious repeats separately. Check that replay creates no
 extra calls, earlier IDs exclude follow-ups and unrelated projects
