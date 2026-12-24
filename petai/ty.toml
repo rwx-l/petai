@@ -5,3 +5,7 @@ python-version = "3.15"
 
 [rules]
 all = "error"
+
+# The desktop application runs the same strict checks with its own dependencies.
+[src]
+exclude = ["webview"]

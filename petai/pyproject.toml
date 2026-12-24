@@ -24,3 +24,7 @@ dev = [
     "ruff>=0.17.7",
     "ty>=1.4.0",
 ]
+
+# The standalone WebView has its own environment and test suite.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
