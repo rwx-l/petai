@@ -1,5 +1,8 @@
 # Petai workbench
 
+For local Codex conversation search and reversible skill edits, see the
+[standalone WebView app](webview/README.md). It has its own setup and tests.
+
 Run one text-only Claude conversation in a Linux terminal. Use a personal
 Claude Pro, Max or Ultra subscription with usage credits turned off.
 
