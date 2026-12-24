@@ -97,7 +97,7 @@ def guard_navigation(window):
             return True
         if kind == webkit.PolicyDecisionType.NAVIGATION_ACTION:
             uri = decision.get_navigation_action().get_request().get_uri()
-            if uri != "about:blank":
+            if uri not in ("about:blank", "", None):
                 decision.ignore()
                 return True
         return False

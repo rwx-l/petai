@@ -11,17 +11,32 @@ from .support import Fixture
 
 def main():
     results = []
+    stage = ["waiting for GTK"]
 
     def verify(window):
         try:
-            if not window.events.loaded.wait(20):
+            if not window.events.shown.wait(40):
                 return
-            for _ in range(100):
+            stage.append("waiting for WebKit")
+            if not window.events.loaded.wait(25):
+                return
+            stage.append("waiting for React and session data")
+            for _ in range(120):
                 if window.evaluate_js('document.querySelectorAll(".turn").length') == 3:
                     break
                 time.sleep(0.1)
             else:
+                stage.append(
+                    window.evaluate_js("""({
+                    ready: document.readyState,
+                    bridge: typeof window.pywebview?.api?.invoke,
+                    shell: !!document.querySelector("nav"),
+                    error: !!document.querySelector("[role=alert]"),
+                    turns: document.querySelectorAll(".turn").length
+                })""")
+                )
                 return
+            stage.append("checking navigation policy")
             window.run_js("window.location.href='data:text/html,untrusted'")
             time.sleep(0.5)
             results.append(window.evaluate_js('document.querySelectorAll(".turn").length'))
@@ -33,7 +48,7 @@ def main():
         fixture.setup()
         launch(fixture.app, verify)
     if results != [3]:
-        raise SystemExit("Native window failed the bridge or navigation check.")
+        raise SystemExit(f"Native window check failed at {stage!r}, got {results!r}")
 
 
 if __name__ == "__main__":
